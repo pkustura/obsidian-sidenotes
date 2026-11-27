@@ -10,11 +10,17 @@ export interface ParsedSidenote {
 }
 export interface FootnoteRefToken { from: number; to: number; isSidenote: boolean; label: string | null }
 
+export const DEFAULT_MARKER = "~";
+
+export function isValidMarker(marker: string): boolean {
+  return marker.length >= 1 && marker.length <= 8 && !/[\s\]]/.test(marker) && !/^[\d>\-+*#[^!|=`$\\:]/.test(marker);
+}
+
 interface Line { start: number; end: number; text: string }
 interface Def { content: string; def: SourceRange }
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
-const DEF_START = /^ {0,3}\[\^>([^\]\s]+)\]:[ \t]*(.*)$/;
+const DEF_START = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
 const LABEL = /[^\]\s]+/y;
 const BLANK_AFTER_NL = /[ \t]*\r?(\n|$)/y;
 
@@ -65,6 +71,7 @@ function excludedMask(src: string, lines: Line[]): Uint8Array {
       const len = k - i;
       let j = k, found = -1;
       while (j < n) {
+        if (src[j] === "\n") { BLANK_AFTER_NL.lastIndex = j + 1; if (BLANK_AFTER_NL.test(src)) break; }
         if (src[j] === "`") {
           let e = j;
           while (src[e] === "`") e++;
@@ -97,13 +104,14 @@ function excludedMask(src: string, lines: Line[]): Uint8Array {
   return mask;
 }
 
-function collectDefs(lines: Line[], mask: Uint8Array): Map<string, Def> {
+function collectDefs(lines: Line[], mask: Uint8Array, marker: string): Map<string, Def> {
   const defs = new Map<string, Def>();
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (mask[l.start]) continue;
     const m = DEF_START.exec(l.text);
-    if (!m) continue;
+    if (!m || !m[1].startsWith(marker) || m[1].length === marker.length) continue;
+    const label = m[1].slice(marker.length);
     const body = [m[2]];
     let last = i;
     let k = i + 1;
@@ -116,8 +124,8 @@ function collectDefs(lines: Line[], mask: Uint8Array): Map<string, Def> {
       } else if (isBlank(lines[k].text)) k++;
       else break;
     }
-    if (!defs.has(m[1])) {
-      defs.set(m[1], { content: body.join("\n"), def: { from: l.start, to: lines[last].end } });
+    if (!defs.has(label)) {
+      defs.set(label, { content: body.join("\n"), def: { from: l.start, to: lines[last].end } });
     }
     i = last;
   }
@@ -125,9 +133,10 @@ function collectDefs(lines: Line[], mask: Uint8Array): Map<string, Def> {
 }
 
 /** Index just past the `]` matching the `[` at `open`, or -1. */
-function matchBracket(src: string, open: number): number {
+function matchBracket(src: string, open: number, mask: Uint8Array): number {
   let depth = 0;
   for (let j = open; j < src.length; j++) {
+    if (mask[j]) continue;
     const c = src[j];
     if (c === "\\") j++;
     else if (c === "[") depth++;
@@ -138,45 +147,50 @@ function matchBracket(src: string, open: number): number {
 
 interface RawRef extends FootnoteRefToken { inline: string | null }
 
-function scanRaw(src: string, lines: Line[], mask: Uint8Array): RawRef[] {
+function scanRaw(src: string, mask: Uint8Array, marker: string): RawRef[] {
   const out: RawRef[] = [];
   const lineStartOk = (pos: number) => {
     let s = pos;
     while (s > 0 && src[s - 1] !== "\n") s--;
     return pos - s <= 3 && /^ *$/.test(src.slice(s, pos));
   };
+  const escaped = (pos: number) => {
+    let k = pos;
+    while (k > 0 && src[k - 1] === "\\") k--;
+    return (pos - k) % 2 === 1;
+  };
   for (let i = 0; i < src.length; i++) {
     if (mask[i]) continue;
+    if ((src[i] === "[" || src[i] === "^") && escaped(i)) continue;
     if (src[i] === "[" && src[i + 1] === "^") {
-      const sidenote = src[i + 2] === ">";
-      LABEL.lastIndex = i + (sidenote ? 3 : 2);
+      LABEL.lastIndex = i + 2;
       const m = LABEL.exec(src);
       if (!m || src[LABEL.lastIndex] !== "]") continue;
       const to = LABEL.lastIndex + 1;
       if (src[to] === ":" && lineStartOk(i)) { i = to - 1; continue; } // definition
-      out.push({ from: i, to, isSidenote: sidenote, label: m[0], inline: null });
+      const sidenote = m[0].startsWith(marker) && m[0].length > marker.length;
+      out.push({ from: i, to, isSidenote: sidenote, label: sidenote ? m[0].slice(marker.length) : m[0], inline: null });
       i = to - 1;
     } else if (src[i] === "^" && src[i + 1] === "[") {
-      const to = matchBracket(src, i + 1);
+      const to = matchBracket(src, i + 1, mask);
       if (to === -1) continue;
       const inner = src.slice(i + 2, to - 1).replace(/\r\n/g, "\n");
-      const sidenote = inner.startsWith(">");
-      out.push({ from: i, to, isSidenote: sidenote, label: null, inline: sidenote ? inner.slice(1) : inner });
+      const sidenote = inner.startsWith(marker);
+      out.push({ from: i, to, isSidenote: sidenote, label: null, inline: sidenote ? inner.slice(marker.length) : inner });
       i = to - 1;
     }
   }
   return out;
 }
 
-export function scanFootnoteRefs(src: string): FootnoteRefToken[] {
-  const lines = splitLines(src);
-  return scanRaw(src, lines, excludedMask(src, lines)).map(({ from, to, isSidenote, label }) => ({ from, to, isSidenote, label }));
+export function scanFootnoteRefs(src: string, marker: string = DEFAULT_MARKER): FootnoteRefToken[] {
+  return scanRaw(src, excludedMask(src, splitLines(src)), marker).map(({ from, to, isSidenote, label }) => ({ from, to, isSidenote, label }));
 }
 
-export function parseSidenotes(src: string): ParsedSidenote[] {
+export function parseSidenotes(src: string, marker: string = DEFAULT_MARKER): ParsedSidenote[] {
   const lines = splitLines(src);
   const mask = excludedMask(src, lines);
-  const defs = collectDefs(lines, mask);
+  const defs = collectDefs(lines, mask, marker);
   const byLabel = new Map<string, ParsedSidenote>();
   const notes: ParsedSidenote[] = [];
   const add = (n: Omit<ParsedSidenote, "id" | "number">) => {
@@ -184,7 +198,7 @@ export function parseSidenotes(src: string): ParsedSidenote[] {
     notes.push(note);
     return note;
   };
-  for (const r of scanRaw(src, lines, mask)) {
+  for (const r of scanRaw(src, mask, marker)) {
     if (!r.isSidenote) continue;
     const range = { from: r.from, to: r.to };
     if (r.inline !== null) {
