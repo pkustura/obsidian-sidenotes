@@ -121,7 +121,7 @@ Each adapter finds references, renders note elements, measures them, calls the l
 | Note width | 240px | Width of the sidenote column |
 | Make room for sidenotes | Off | When on, narrows the text column (overrides readable line width for notes containing sidenotes) so the margin always fits the note width |
 | Prioritize note at cursor | On | Live Preview only. The note whose reference is nearest the cursor gets priority (see below). Turn off if rearranging while moving the cursor is distracting |
-| Max drift | 1.5× line height | `maxDrift`: how far a note may be pushed from its reference before it collapses instead |
+| Max drift | 10× line height (raised from 1.5 after testing: 1.5 collapsed too often) | `maxDrift`: how far a note may be pushed from its reference before it collapses instead |
 | Minimum gap | 16px | `spacing` in layout (sidenotes.js used 60 for its site; tighter suits Obsidian) |
 | Long-note max height | 50% of view height | Notes taller than this are cut off and scroll, with a fade "more" indicator (sidenotes.js `.cut-off` behaviour) |
 

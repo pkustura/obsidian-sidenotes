@@ -40,3 +40,6 @@
   font-size: var(--font-smaller);
   color: var(--text-muted);
 }
+
+.sidenotes-host { position: relative; }
+.sidenote-hidden-def { display: none; }

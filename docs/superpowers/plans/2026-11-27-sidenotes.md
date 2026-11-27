@@ -16,7 +16,7 @@
 - MIT license. The header of `src/layout.ts` and the README credit "sidenotes.js by Said Achmiz (MIT)".
 - Sidenote numbering is its own sequence (1, 2, 3…), in order of first reference, independent of regular footnotes.
 - Plain `[^1]` footnotes must render exactly as Obsidian renders them without the plugin.
-- Default settings: sidenote marker `~`, side `right`, note width `240` px, make room `off`, prioritize note at cursor `on`, max drift `1.5` × line height, minimum gap `16` px, long-note max height `50`% of view height.
+- Default settings: sidenote marker `~`, side `right`, note width `240` px, make room `off`, prioritize note at cursor `on`, max drift `10` × line height, minimum gap `16` px, long-note max height `50`% of view height.
 - Cursor-priority debounce is ~300 ms.
 - Styling uses Obsidian CSS variables (`--text-muted`, `--font-smaller`, `--background-modifier-border`, `--text-accent`), never hard-coded colours.
 - Mobile (`Platform.isMobile`) is always in narrow mode. Source mode renders nothing.

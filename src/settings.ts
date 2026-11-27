@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: SidenotesSettings = {
   noteWidth: 240,
   makeRoom: false,
   prioritizeCursor: true,
-  maxDriftLines: 1.5,
+  maxDriftLines: 10,
   gap: 16,
   maxNoteHeightPct: 50,
 };
