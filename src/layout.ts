@@ -140,7 +140,11 @@ export function layoutSidenotes(input: LayoutInput): LayoutResult {
     for (const { index } of candidates) {
       const trialNotes = [...(admitted.get(index) ?? []), note];
       const trial = packCell(cells[index], trialNotes, spacing);
-      if (trialNotes.every((n) => Math.abs(trial.get(n.id)! - n.refTop) <= maxDrift)) {
+      const inDocOrder = [...trialNotes].sort((a, b) => (a.refTop - b.refTop) || (Number(a.id) - Number(b.id)));
+      const withinDrift = trialNotes.every((n) => Math.abs(trial.get(n.id)! - n.refTop) <= maxDrift);
+      // packCell orders by clamped position, so reject trials where notes would cross.
+      const keepsOrder = inDocOrder.every((n, i) => i === 0 || trial.get(inDocOrder[i - 1].id)! <= trial.get(n.id)!);
+      if (withinDrift && keepsOrder) {
         admitted.set(index, trialNotes);
         done = true;
         break;

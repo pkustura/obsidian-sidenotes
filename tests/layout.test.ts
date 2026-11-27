@@ -99,4 +99,19 @@ describe("layoutSidenotes", () => {
     const input = { ...base, notes: three, maxDrift: 30, priority: ["3", "1", "2"] };
     expect(layoutSidenotes(input)).toEqual(layoutSidenotes(input));
   });
+  it("never lets admitted notes cross, even at large drift", () => {
+    const notes = [
+      { id: "1", refTop: 160, height: 13 },
+      { id: "2", refTop: 206, height: 51 },
+      { id: "3", refTop: 212, height: 107 },
+      { id: "4", refTop: 220, height: 122 },
+    ];
+    const maxDrift = 100;
+    const r = layoutSidenotes({ columnHeight: 300, notes, obstacles: [], spacing: 16, maxDrift, priority: ["1", "2", "4", "3"] });
+    const placed = notes.filter((n) => r.placed.has(n.id));
+    for (const n of placed) expect(Math.abs(r.placed.get(n.id)! - n.refTop)).toBeLessThanOrEqual(maxDrift);
+    for (let i = 0; i < placed.length - 1; i++) {
+      expect(r.placed.get(placed[i].id)! + placed[i].height + 16).toBeLessThanOrEqual(r.placed.get(placed[i + 1].id)!);
+    }
+  });
 });
