@@ -140,10 +140,20 @@ export function layoutSidenotes(input: LayoutInput): LayoutResult {
     for (const { index } of candidates) {
       const trialNotes = [...(admitted.get(index) ?? []), note];
       const trial = packCell(cells[index], trialNotes, spacing);
-      const inDocOrder = [...trialNotes].sort((a, b) => (a.refTop - b.refTop) || (Number(a.id) - Number(b.id)));
       const withinDrift = trialNotes.every((n) => Math.abs(trial.get(n.id)! - n.refTop) <= maxDrift);
-      // packCell orders by clamped position, so reject trials where notes would cross.
-      const keepsOrder = inDocOrder.every((n, i) => i === 0 || trial.get(inDocOrder[i - 1].id)! <= trial.get(n.id)!);
+      // Notes must keep document order across cells too (no crossing over obstacles).
+      const entries: { n: LayoutNote; top: number; cell: number }[] = [];
+      for (const [ci, cn] of [...admitted, [index, trialNotes] as [number, LayoutNote[]]]) {
+        if (ci === index && cn !== trialNotes) continue;
+        const tops = ci === index ? trial : packCell(cells[ci], cn, spacing);
+        for (const n of cn) entries.push({ n, top: tops.get(n.id)!, cell: ci });
+      }
+      entries.sort((a, b) => (a.n.refTop - b.n.refTop) || (Number(a.n.id) - Number(b.n.id)));
+      const keepsOrder = entries.every((e, i) => {
+        if (i === 0) return true;
+        const up = entries[i - 1];
+        return up.top + up.n.height + (up.cell === e.cell ? spacing : 0) <= e.top;
+      });
       // packCell can overflow a cell; notes must stay inside it.
       const fits = trialNotes.every((n) => {
         const top = trial.get(n.id)!;

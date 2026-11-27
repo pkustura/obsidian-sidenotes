@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCells, packCell, layoutSidenotes } from "../src/layout";
+import { buildCells, packCell, layoutSidenotes, type Band, type LayoutNote } from "../src/layout";
 
 describe("buildCells", () => {
   it("splits the column around padded, merged obstacles", () => {
@@ -135,5 +135,31 @@ describe("layoutSidenotes", () => {
     for (let i = 0; i < placed.length - 1; i++) {
       expect(r.placed.get(placed[i].id)! + placed[i].height + 16).toBeLessThanOrEqual(r.placed.get(placed[i + 1].id)!);
     }
+  });
+  const checkGlobal = (notes: LayoutNote[], obstacles: Band[], priority: string[]) => {
+    const maxDrift = 100;
+    const r = layoutSidenotes({ columnHeight: 300, notes, obstacles, spacing: 16, maxDrift, priority });
+    const placed = notes
+      .filter((n) => r.placed.has(n.id))
+      .sort((a, b) => (a.refTop - b.refTop) || (Number(a.id) - Number(b.id)));
+    for (const n of placed) expect(Math.abs(r.placed.get(n.id)! - n.refTop)).toBeLessThanOrEqual(maxDrift);
+    for (let i = 0; i < placed.length - 1; i++) {
+      expect(r.placed.get(placed[i].id)! + placed[i].height).toBeLessThanOrEqual(r.placed.get(placed[i + 1].id)!);
+    }
+  };
+  it("keeps document order across cells (example 1)", () => {
+    checkGlobal(
+      [{ id: "1", refTop: 98, height: 46 }, { id: "2", refTop: 149, height: 22 }, { id: "3", refTop: 179, height: 33 }],
+      [{ top: 189, bottom: 229 }], ["3", "2", "1"],
+    );
+  });
+  it("keeps document order across cells (example 2)", () => {
+    checkGlobal(
+      [
+        { id: "1", refTop: 87, height: 74 }, { id: "2", refTop: 89, height: 85 }, { id: "3", refTop: 125, height: 10 },
+        { id: "4", refTop: 146, height: 18 }, { id: "5", refTop: 168, height: 77 },
+      ],
+      [{ top: 135, bottom: 205 }], ["1", "2", "3", "4", "5"],
+    );
   });
 });
