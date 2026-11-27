@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCells, packCell } from "../src/layout";
+import { buildCells, packCell, layoutSidenotes } from "../src/layout";
 
 describe("buildCells", () => {
   it("splits the column around padded, merged obstacles", () => {
@@ -50,5 +50,53 @@ describe("packCell", () => {
   });
   it("pushes up from the cell bottom", () => {
     expect(packCell({ top: 0, bottom: 100 }, [{ id: "1", refTop: 80, height: 50 }], 10).get("1")).toBe(50);
+  });
+});
+
+describe("layoutSidenotes", () => {
+  const three = [
+    { id: "1", refTop: 100, height: 50 },
+    { id: "2", refTop: 110, height: 50 },
+    { id: "3", refTop: 120, height: 50 },
+  ];
+  const base = { columnHeight: 1000, obstacles: [], spacing: 10 };
+
+  it("places everything when drift is unlimited", () => {
+    const r = layoutSidenotes({ ...base, notes: three, maxDrift: 1e9, priority: ["1", "2", "3"] });
+    expect(r.collapsed).toEqual([]);
+    const tops = ["1", "2", "3"].map((id) => r.placed.get(id)!);
+    for (let i = 0; i < tops.length - 1; i++) expect(tops[i] + 50 + 10).toBeLessThanOrEqual(tops[i + 1]);
+  });
+  it("collapses the lowest-priority note that would drift too far", () => {
+    const r = layoutSidenotes({ ...base, notes: three, maxDrift: 30, priority: ["1", "2", "3"] });
+    expect(r.collapsed).toEqual(["3"]);
+    for (const n of three) {
+      if (r.placed.has(n.id)) expect(Math.abs(r.placed.get(n.id)! - n.refTop)).toBeLessThanOrEqual(30);
+    }
+  });
+  it("a promoted note displaces a neighbour", () => {
+    const r = layoutSidenotes({ ...base, notes: three, maxDrift: 30, priority: ["3", "1", "2"] });
+    expect(r.collapsed).toEqual(["2"]);
+    expect(r.placed.has("3")).toBe(true);
+  });
+  it("crowding does not move distant notes", () => {
+    const r = layoutSidenotes({
+      ...base, notes: [...three, { id: "4", refTop: 600, height: 50 }], maxDrift: 30, priority: ["1", "2", "3", "4"],
+    });
+    expect(r.placed.get("4")).toBe(600);
+  });
+  it("a reference inside an obstacle goes to the nearest cell within drift", () => {
+    const notes = [{ id: "1", refTop: 250, height: 50 }];
+    const o = { ...base, notes, obstacles: [{ top: 200, bottom: 300 }], priority: ["1"] };
+    expect(layoutSidenotes({ ...o, maxDrift: 50 }).collapsed).toEqual(["1"]);
+    expect(layoutSidenotes({ ...o, maxDrift: 100 }).placed.get("1")).toBe(310);
+  });
+  it("a note taller than every cell collapses", () => {
+    const r = layoutSidenotes({ ...base, notes: [{ id: "1", refTop: 100, height: 2000 }], maxDrift: 1e9, priority: ["1"] });
+    expect(r.collapsed).toEqual(["1"]);
+  });
+  it("is deterministic", () => {
+    const input = { ...base, notes: three, maxDrift: 30, priority: ["3", "1", "2"] };
+    expect(layoutSidenotes(input)).toEqual(layoutSidenotes(input));
   });
 });

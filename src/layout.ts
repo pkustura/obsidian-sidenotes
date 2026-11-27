@@ -92,3 +92,66 @@ export function packCell(cell: Band, notes: LayoutNote[], spacing: number): Map<
   for (const it of items) result.set(it.id, Math.round(it.pos) + cell.top);
   return result;
 }
+
+export interface LayoutInput {
+  columnHeight: number;
+  notes: LayoutNote[];
+  obstacles: Band[];
+  spacing: number;
+  maxDrift: number;
+  priority: string[];
+}
+export interface LayoutResult {
+  placed: Map<string, number>;
+  /** Ids of notes that could not be placed, in document order. */
+  collapsed: string[];
+}
+
+/**
+ * Admit notes in priority order. A note is admitted to the nearest cell where
+ * the cell's notes, packed together, all stay within `maxDrift` of their refs.
+ */
+export function layoutSidenotes(input: LayoutInput): LayoutResult {
+  const { columnHeight, notes, obstacles, spacing, maxDrift, priority } = input;
+  const cells = buildCells(columnHeight, obstacles, spacing);
+  const admitted = new Map<number, LayoutNote[]>();
+  const byId = new Map(notes.map((n) => [n.id, n]));
+
+  const order: LayoutNote[] = [];
+  const seen = new Set<string>();
+  for (const id of priority) {
+    const n = byId.get(id);
+    if (n && !seen.has(id)) { seen.add(id); order.push(n); }
+  }
+  for (const n of notes) if (!seen.has(n.id)) { seen.add(n.id); order.push(n); }
+
+  const collapsedIds = new Set<string>();
+  for (const note of order) {
+    const candidates: { index: number; dist: number }[] = [];
+    cells.forEach((cell, index) => {
+      if (note.height > cell.bottom - cell.top) return;
+      const ideal = Math.max(cell.top, Math.min(note.refTop, cell.bottom - note.height));
+      const dist = Math.abs(ideal - note.refTop);
+      if (dist <= maxDrift) candidates.push({ index, dist });
+    });
+    candidates.sort((a, b) => a.dist - b.dist || a.index - b.index);
+
+    let done = false;
+    for (const { index } of candidates) {
+      const trialNotes = [...(admitted.get(index) ?? []), note];
+      const trial = packCell(cells[index], trialNotes, spacing);
+      if (trialNotes.every((n) => Math.abs(trial.get(n.id)! - n.refTop) <= maxDrift)) {
+        admitted.set(index, trialNotes);
+        done = true;
+        break;
+      }
+    }
+    if (!done) collapsedIds.add(note.id);
+  }
+
+  const placed = new Map<string, number>();
+  for (const [index, cellNotes] of admitted) {
+    for (const [id, top] of packCell(cells[index], cellNotes, spacing)) placed.set(id, top);
+  }
+  return { placed, collapsed: notes.filter((n) => collapsedIds.has(n.id)).map((n) => n.id) };
+}
