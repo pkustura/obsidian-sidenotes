@@ -1,6 +1,7 @@
 import { Plugin } from "obsidian";
 import { DEFAULT_SETTINGS, SidenotesSettingTab } from "./settings";
 import { registerReadingView } from "./reading";
+import { sidenotesEditorExtension } from "./editor";
 import type { SidenotesSettings } from "./settings";
 
 export default class SidenotesPlugin extends Plugin {
@@ -11,6 +12,7 @@ export default class SidenotesPlugin extends Plugin {
     await this.loadSettings();
     this.addSettingTab(new SidenotesSettingTab(this.app, this));
     registerReadingView(this);
+    this.registerEditorExtension(sidenotesEditorExtension(this));
   }
 
   async loadSettings(): Promise<void> {
