@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** An Obsidian plugin that renders `[^>label]` / `^[>text]` footnotes as margin sidenotes in Live Preview and Reading view, collapsing to clickable numbers when there isn't room.
+**Goal:** An Obsidian plugin that renders `[^~label]` / `^[~text]` footnotes as margin sidenotes in Live Preview and Reading view, collapsing to clickable numbers when there isn't room.
 
 **Architecture:** There are three pure, unit-tested modules: a parser, a layout engine ported from `sidenotes.js`, and a priority builder. A shared `MarginColumn` DOM controller renders and positions notes. Two thin adapters drive it: a CodeMirror 6 extension for Live Preview and a post-processor plus a per-leaf controller for Reading view.
 
@@ -16,7 +16,7 @@
 - MIT license. The header of `src/layout.ts` and the README credit "sidenotes.js by Said Achmiz (MIT)".
 - Sidenote numbering is its own sequence (1, 2, 3…), in order of first reference, independent of regular footnotes.
 - Plain `[^1]` footnotes must render exactly as Obsidian renders them without the plugin.
-- Default settings: side `right`, note width `240` px, make room `off`, prioritize note at cursor `on`, max drift `1.5` × line height, minimum gap `16` px, long-note max height `50`% of view height.
+- Default settings: sidenote marker `~`, side `right`, note width `240` px, make room `off`, prioritize note at cursor `on`, max drift `1.5` × line height, minimum gap `16` px, long-note max height `50`% of view height.
 - Cursor-priority debounce is ~300 ms.
 - Styling uses Obsidian CSS variables (`--text-muted`, `--font-smaller`, `--background-modifier-border`, `--text-accent`), never hard-coded colours.
 - Mobile (`Platform.isMobile`) is always in narrow mode. Source mode renders nothing.
@@ -73,17 +73,17 @@ This task settles the spec's "Verify first" item. Its findings decide the select
 - [ ] **Step 2: Scaffold** `package.json`, `tsconfig.json` (strict, `lib: ["DOM","ES2020"]`), `esbuild.config.mjs` (entry `src/main.ts`, cjs, externals `obsidian`, `electron`, `@codemirror/*`, `@lezer/*`), `vitest.config.ts` (`environment: "node"`, include `tests/**/*.test.ts`), stub `src/main.ts` exporting an empty `Plugin` subclass, MIT `LICENSE`, `versions.json`.
 - [ ] **Step 3: Verify the build.** Run `npm install && npm run build && npm test`. Expected: `main.js` is produced; vitest reports "No test files found" (exit code ignored for now, or `passWithNoTests: true`).
 - [ ] **Step 4: Write the test-vault notes.** Each note must contain:
-  - basic: two reference sidenotes, one with a multi-line definition, plus one inline `^[>…]`;
+  - basic: two reference sidenotes, one with a multi-line definition, plus one inline `^[~…]`;
   - crowded: five sidenotes on consecutive lines, each two to three sentences long;
   - obstacles: a wide table and a large image between sidenotes;
-  - mixed: regular `[^1]` and `^[inline]` footnotes interleaved with sidenotes; the same `[^>a]` referenced twice; an undefined `[^>missing]`; a sidenote-like string inside a code fence and inline code.
+  - mixed: regular `[^1]` and `^[inline]` footnotes interleaved with sidenotes; the same `[^~a]` referenced twice; an undefined `[^~missing]`; a sidenote-like string inside a code fence and inline code.
 - [ ] **Step 5: Inspect DOM.** Open `test-vault` in Obsidian with no plugin enabled. In devtools, record the following for **both** Reading view and Live Preview:
-  - Does `[^>a]` render as a footnote at all?
+  - Does `[^~a]` render as a footnote at all?
   - What element, classes, `id` and `href` does the reference get? What about the definition `li`?
-  - What DOM does `^[>text]` produce? Does the `>` survive as text?
+  - What DOM does `^[~text]` produce? Does the `>` survive as text?
   - In Reading view, are section `div`s removed when scrolled far away? Is the footnotes section a separate section?
   - In Live Preview, which classes does Obsidian put on footnote refs (`cm-footref` or similar) and on definition lines?
-- [ ] **Step 6: Write the findings** to `docs/superpowers/notes/obsidian-footnote-dom.md`: one heading per question, with literal selectors and a short DOM excerpt. End with a "Decision" line saying either "native footnote DOM is usable for `[^>…]`" or "`>` rejected; Reading view will rewrite from source via `ctx.getSectionInfo`".
+- [ ] **Step 6: Write the findings** to `docs/superpowers/notes/obsidian-footnote-dom.md`: one heading per question, with literal selectors and a short DOM excerpt. End with a "Decision" line saying either "native footnote DOM is usable for `[^~…]`" or "`>` rejected; Reading view will rewrite from source via `ctx.getSectionInfo`".
 - [ ] **Step 7: Commit**
 
 ```bash
@@ -107,20 +107,22 @@ export interface ParsedSidenote {
   id: string;                 // String(number)
   number: number;             // 1-based, order of first reference
   kind: "ref" | "inline";
-  label: string | null;       // "a" for [^>a]; null for inline
+  label: string | null;       // "a" for [^~a]; null for inline
   refs: SourceRange[];        // every reference span, in order; refs[0] anchors the margin note
-  content: string;            // markdown, leading ">" stripped (inline), continuation lines dedented
+  content: string;            // markdown, leading marker stripped (inline), continuation lines dedented
   def: SourceRange | null;    // full definition span incl. continuation lines (kind "ref")
 }
 export interface FootnoteRefToken { from: number; to: number; isSidenote: boolean; label: string | null }
-export function parseSidenotes(src: string): ParsedSidenote[];
-export function scanFootnoteRefs(src: string): FootnoteRefToken[]; // ALL footnote refs (regular + side), document order
+export const DEFAULT_MARKER = "~";
+export function isValidMarker(marker: string): boolean; // rules in spec "Marker validation"
+export function parseSidenotes(src: string, marker?: string): ParsedSidenote[];   // marker defaults to DEFAULT_MARKER
+export function scanFootnoteRefs(src: string, marker?: string): FootnoteRefToken[]; // ALL footnote refs (regular + side), document order
 ```
 
 The syntax rules:
-- Reference: `[^>label]` where the label matches `[^\]\s]+`.
-- Definition: a line starting `[^>label]: `. It continues over the following lines indented by ≥ 4 spaces or a tab, and also over blank lines when they are followed by an indented line.
-- Inline: `^[>…]` with balanced brackets.
+- Reference: `[^~label]` where the label matches `[^\]\s]+`.
+- Definition: a line starting `[^~label]: `. It continues over the following lines indented by ≥ 4 spaces or a tab, and also over blank lines when they are followed by an indented line.
+- Inline: `^[~…]` with balanced brackets.
 - `scanFootnoteRefs` also returns regular `[^x]` and `^[x]` refs, but not definitions. Task 6 uses it to align DOM refs with source refs.
 - Skip fenced code (```` ``` ```` / `~~~`), inline code spans, `$$…$$` and `$…$`.
 
@@ -129,42 +131,52 @@ The syntax rules:
 ```ts
 describe("parseSidenotes", () => {
   it("numbers ref and inline notes in order of first reference", () => {
-    const src = "A[^>x] B^[>inline *em*] C[^>y]\n\n[^>y]: why\n[^>x]: ex\n";
+    const src = "A[^~x] B^[~inline *em*] C[^~y]\n\n[^~y]: why\n[^~x]: ex\n";
     const n = parseSidenotes(src);
     expect(n.map(s => [s.number, s.kind, s.label, s.content])).toEqual([
       [1, "ref", "x", "ex"], [2, "inline", null, "inline *em*"], [3, "ref", "y", "why"]]);
-    expect(src.slice(n[0].refs[0].from, n[0].refs[0].to)).toBe("[^>x]");
-    expect(src.slice(n[1].refs[0].from, n[1].refs[0].to)).toBe("^[>inline *em*]");
+    expect(src.slice(n[0].refs[0].from, n[0].refs[0].to)).toBe("[^~x]");
+    expect(src.slice(n[1].refs[0].from, n[1].refs[0].to)).toBe("^[~inline *em*]");
   });
   it("shares one number for repeated refs", () => {
-    const n = parseSidenotes("a[^>a] b[^>a]\n\n[^>a]: note\n");
+    const n = parseSidenotes("a[^~a] b[^~a]\n\n[^~a]: note\n");
     expect(n).toHaveLength(1); expect(n[0].refs).toHaveLength(2);
   });
   it("ignores undefined refs and orphan definitions", () => {
-    expect(parseSidenotes("a[^>missing]\n\n[^>orphan]: x\n")).toEqual([]);
+    expect(parseSidenotes("a[^~missing]\n\n[^~orphan]: x\n")).toEqual([]);
   });
   it("does not consume regular footnotes", () => {
     expect(parseSidenotes("a[^1] b^[plain]\n\n[^1]: one\n")).toEqual([]);
   });
   it("reads multi-line definitions and dedents them", () => {
-    const n = parseSidenotes("a[^>m]\n\n[^>m]: first\n    second\n\n    third\nnot part\n");
+    const n = parseSidenotes("a[^~m]\n\n[^~m]: first\n    second\n\n    third\nnot part\n");
     expect(n[0].content).toBe("first\nsecond\n\nthird");
   });
   it("skips code fences, inline code and math", () => {
-    const src = "```\n[^>a]\n```\n`[^>a]` $[^>a]$\n$$\n^[>b]\n$$\n\n[^>a]: x\n";
+    const src = "```\n[^~a]\n```\n`[^~a]` $[^~a]$\n$$\n^[~b]\n$$\n\n[^~a]: x\n";
     expect(parseSidenotes(src)).toEqual([]);
   });
   it("handles CRLF and a final line without newline", () => {
-    const n = parseSidenotes("a[^>x]\r\n\r\n[^>x]: ex");
+    const n = parseSidenotes("a[^~x]\r\n\r\n[^~x]: ex");
     expect(n[0].content).toBe("ex");
   });
   it("handles nested brackets in inline notes", () => {
-    expect(parseSidenotes("a^[>see [link](u) here]")[0].content).toBe("see [link](u) here");
+    expect(parseSidenotes("a^[~see [link](u) here]")[0].content).toBe("see [link](u) here");
+  });
+});
+describe("marker", () => {
+  it("honours a custom marker and ignores the default one", () => {
+    const n = parseSidenotes("a[^sn-x] b[^~y]\n\n[^sn-x]: ex\n[^~y]: why\n", "sn-");
+    expect(n.map(s => s.label)).toEqual(["x"]);
+  });
+  it("validates markers", () => {
+    for (const ok of ["~", "sn-", "%", "@"]) expect(isValidMarker(ok)).toBe(true);
+    for (const bad of ["", ">", "-", "+", "*", "#", "[", "^", "!", "|", "=", "`", "$", "\\", ":", "1", "a b", "x]", "123456789"]) expect(isValidMarker(bad)).toBe(false);
   });
 });
 describe("scanFootnoteRefs", () => {
   it("returns regular and sidenote refs in order, not definitions", () => {
-    const t = scanFootnoteRefs("a[^1] b[^>x] c^[i] d^[>j]\n\n[^1]: o\n[^>x]: p\n");
+    const t = scanFootnoteRefs("a[^1] b[^~x] c^[i] d^[~j]\n\n[^1]: o\n[^~x]: p\n");
     expect(t.map(r => [r.isSidenote, r.label])).toEqual([[false,"1"],[true,"x"],[false,null],[true,null]]);
   });
 });
@@ -314,7 +326,7 @@ placed = union of final packCell results
 
 ```ts
 // settings.ts
-export interface SidenotesSettings { side: "left" | "right"; noteWidth: number; makeRoom: boolean; prioritizeCursor: boolean; maxDriftLines: number; gap: number; maxNoteHeightPct: number }
+export interface SidenotesSettings { marker: string; side: "left" | "right"; noteWidth: number; makeRoom: boolean; prioritizeCursor: boolean; maxDriftLines: number; gap: number; maxNoteHeightPct: number }
 export const DEFAULT_SETTINGS: SidenotesSettings; // values from Global Constraints
 export class SidenotesSettingTab extends PluginSettingTab {}
 // main.ts
@@ -358,7 +370,7 @@ CSS classes used by later tasks:
   - `(9999, 240, 16, true)` → `"narrow"`.
 - [ ] **Step 2: Run the tests.** `npx vitest run tests/mode.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `decideMode`, the settings and settings tab (one `Setting` per field; the drift setting is labelled "Max drift (lines)"), the `SidenotesPlugin` shell, `MarginColumn`, and `styles.css`.
-- [ ] **Step 4: Verify.** `npx vitest run && npm run build`. Expected: tests PASS; the build has no type errors. Then `scripts/link-vault.sh`, open `test-vault`, enable the plugin. Expected: the settings tab shows seven settings with the defaults above, and changes persist across a reload.
+- [ ] **Step 4: Verify.** `npx vitest run && npm run build`. Expected: tests PASS; the build has no type errors. Then `scripts/link-vault.sh`, open `test-vault`, enable the plugin. Expected: the settings tab shows eight settings with the defaults above, and changes persist across a reload.
 - [ ] **Step 5: Commit.** `git add -A && git commit -m "feat: settings, margin column controller, base styles"`
 
 ---
@@ -397,7 +409,7 @@ The behaviour, step by step:
 - [ ] **Step 2: Build and link.** `npm run build && scripts/link-vault.sh`. Expected: no type errors.
 - [ ] **Step 3: Manual check, in Reading view, with a wide window and no sidebars.** Record pass/fail for each in the commit message body:
   - basic: three margin notes, numbered 1–3, level with their refs; the footnotes section is gone.
-  - mixed: regular footnotes still at the bottom with their original numbers; `[^>a]` twice → both refs show `1`, one margin note; `[^>missing]` is literal; the code samples are literal.
+  - mixed: regular footnotes still at the bottom with their original numbers; `[^~a]` twice → both refs show `1`, one margin note; `[^~missing]` is literal; the code samples are literal.
   - obstacles: no note overlaps the wide table or image.
   - crowded: no overlaps; collapsed refs are underlined; clicking one swaps it into the margin.
   - Scroll to the bottom and back of a long note: notes stay aligned.
@@ -449,7 +461,7 @@ How it behaves:
 - [ ] **Step 3: Implement** `editor-ranges.ts`, then `sidenoteField`, the effects, `RefWidget`, and `sidenotesEditorExtension` (field + decorations only for now).
 - [ ] **Step 4: Verify.** `npx vitest run && npm run build && scripts/link-vault.sh`. Manual check in Live Preview, basic note:
   - refs show as superscript `1 2 3`;
-  - moving the cursor onto one shows `[^>x]` source;
+  - moving the cursor onto one shows `[^~x]` source;
   - definition lines are muted;
   - typing near a ref has no lag, and the cursor doesn't jump over widgets;
   - switching to Source mode shows raw text.
@@ -481,7 +493,7 @@ How it behaves:
   - `cursorNearest = prioritizeCursor ? nearestNoteId(notes, head, { from: doc.line(max(1, cur - 3)).from, to: doc.line(min(doc.lines, cur + 3)).to }) : null`, where `cur` is the cursor's line number. That covers refs within ±3 lines of the cursor.
 - **Hover.** Hovering a `.sidenote-ref` widget ↔ its margin note toggles `.is-hovering` on both (`column.setHighlighted`, plus the widget's DOM class).
 - **write.** `column.apply(result)` and `column.setMode(mode)`. If collapsed or mode differ from the field, dispatch `setCollapsed` / `setMode` in a `queueMicrotask`. Never dispatch inside `write`.
-- **Clicks.** Clicking a margin note dispatches a selection to `def.from + "[^>label]: ".length` (ref notes) or `refs[0].from + 3` (inline), and focuses the editor.
+- **Clicks.** Clicking a margin note dispatches a selection to `def.from + "[^~label]: ".length` (ref notes) or `refs[0].from + 3` (inline), and focuses the editor.
 
 - [ ] **Step 1: Implement `sidenoteLayoutPlugin`** as described.
 - [ ] **Step 2: Build and link.** `npm run build && scripts/link-vault.sh`. Expected: no type errors.
