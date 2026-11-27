@@ -114,4 +114,26 @@ describe("layoutSidenotes", () => {
       expect(r.placed.get(placed[i].id)! + placed[i].height + 16).toBeLessThanOrEqual(r.placed.get(placed[i + 1].id)!);
     }
   });
+  it("keeps notes inside their cells and clear of obstacles", () => {
+    const notes = [
+      { id: "1", refTop: 73, height: 127 },
+      { id: "2", refTop: 123, height: 102 },
+      { id: "3", refTop: 167, height: 27 },
+      { id: "4", refTop: 171, height: 40 },
+    ];
+    const maxDrift = 100;
+    const r = layoutSidenotes({
+      columnHeight: 300, notes, obstacles: [{ top: 166, bottom: 205 }], spacing: 16, maxDrift, priority: ["4", "2", "1", "3"],
+    });
+    const placed = notes.filter((n) => r.placed.has(n.id));
+    for (const n of placed) {
+      const top = r.placed.get(n.id)!;
+      expect(Math.abs(top - n.refTop)).toBeLessThanOrEqual(maxDrift);
+      // padded obstacle band is [150, 221)
+      expect(top + n.height <= 150 || top >= 221).toBe(true);
+    }
+    for (let i = 0; i < placed.length - 1; i++) {
+      expect(r.placed.get(placed[i].id)! + placed[i].height + 16).toBeLessThanOrEqual(r.placed.get(placed[i + 1].id)!);
+    }
+  });
 });

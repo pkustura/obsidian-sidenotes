@@ -144,7 +144,12 @@ export function layoutSidenotes(input: LayoutInput): LayoutResult {
       const withinDrift = trialNotes.every((n) => Math.abs(trial.get(n.id)! - n.refTop) <= maxDrift);
       // packCell orders by clamped position, so reject trials where notes would cross.
       const keepsOrder = inDocOrder.every((n, i) => i === 0 || trial.get(inDocOrder[i - 1].id)! <= trial.get(n.id)!);
-      if (withinDrift && keepsOrder) {
+      // packCell can overflow a cell; notes must stay inside it.
+      const fits = trialNotes.every((n) => {
+        const top = trial.get(n.id)!;
+        return top >= cells[index].top && top + n.height <= cells[index].bottom;
+      });
+      if (withinDrift && keepsOrder && fits) {
         admitted.set(index, trialNotes);
         done = true;
         break;
