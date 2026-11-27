@@ -2,8 +2,6 @@
   position: absolute;
   top: 0;
 }
-.sidenote-column.is-right { left: 100%; }
-.sidenote-column.is-left { right: 100%; }
 .sidenote-column.is-narrow { display: none; }
 
 .sidenote {
@@ -15,7 +13,7 @@
   color: var(--text-muted);
   line-height: 1.4;
 }
-.sidenote.is-collapsed { display: none; }
+.sidenote.is-collapsed { visibility: hidden; pointer-events: none; }
 .sidenote.is-hovering { color: var(--text-accent); }
 .sidenote.is-cut-off {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent);

@@ -1,5 +1,4 @@
-import { MarkdownRenderer } from "obsidian";
-import type { Component } from "obsidian";
+import { Component, MarkdownRenderer } from "obsidian";
 import type SidenotesPlugin from "./main";
 import type { LayoutResult } from "./layout";
 import type { Mode } from "./mode";
@@ -11,6 +10,11 @@ interface Entry {
   numberEl: HTMLElement;
   contentEl: HTMLElement;
   content: string | null;
+  token: number;
+  child: Component | null;
+  /** Last non-zero measurement; cleared when content or width may have changed. */
+  lastHeight: number;
+  cutOff: boolean;
   cleanup: () => void;
 }
 
@@ -20,9 +24,17 @@ export class MarginColumn {
   onNoteHover: ((id: string | null) => void) | null = null;
 
   private entries = new Map<string, Entry>();
-  private cutOff = new Set<string>();
+  private geometry: { left: number; width: number } | null = null;
   private unsubscribe: () => void;
 
+  /**
+   * Host contract: `host` is a positioned element (the column's offset parent).
+   * The column is `position: absolute` inside it; note `top` and the column
+   * `left`/`width` are px in host coordinates. The adapter computes them
+   * (setGeometry + layout result). `component` is owned by the caller, which
+   * unloads it; `destroy()` does not unload it (it only removes the per-note
+   * child components it added).
+   */
   constructor(
     host: HTMLElement,
     private plugin: SidenotesPlugin,
@@ -35,18 +47,26 @@ export class MarginColumn {
   }
 
   private applySettings(): void {
-    const { side, noteWidth, maxNoteHeightPct } = this.plugin.settings;
-    this.el.style.width = `${noteWidth}px`;
-    this.el.toggleClass("is-left", side === "left");
-    this.el.toggleClass("is-right", side !== "left");
-    for (const { el } of this.entries.values()) el.style.maxHeight = `${maxNoteHeightPct}vh`;
+    const { maxNoteHeightPct } = this.plugin.settings;
+    for (const entry of this.entries.values()) {
+      entry.el.style.maxHeight = `${maxNoteHeightPct}vh`;
+      entry.lastHeight = 0;
+    }
+  }
+
+  /** Stores geometry only; written by apply(). */
+  setGeometry(g: { left: number; width: number }): void {
+    if (this.geometry && this.geometry.width !== g.width) {
+      for (const entry of this.entries.values()) entry.lastHeight = 0;
+    }
+    this.geometry = { left: g.left, width: g.width };
   }
 
   setNotes(notes: ColumnNote[]): void {
     const keep = new Set(notes.map((n) => n.id));
     for (const [id, entry] of this.entries) {
       if (keep.has(id)) continue;
-      entry.cleanup();
+      this.dispose(entry);
       entry.el.remove();
       this.entries.delete(id);
     }
@@ -61,10 +81,21 @@ export class MarginColumn {
       entry.numberEl.setText(String(note.number));
       if (entry.content !== note.content) {
         entry.content = note.content;
-        entry.contentEl.empty();
-        void MarkdownRenderer.render(this.plugin.app, note.content, entry.contentEl, this.sourcePath, this.component);
+        entry.lastHeight = 0;
+        void this.render(entry, note.content);
       }
     }
+  }
+
+  private async render(entry: Entry, content: string): Promise<void> {
+    const token = ++entry.token;
+    if (entry.child) this.component.removeChild(entry.child);
+    const child = this.component.addChild(new Component());
+    entry.child = child;
+    const tmp = createDiv();
+    await MarkdownRenderer.render(this.plugin.app, content, tmp, this.sourcePath, child);
+    if (token !== entry.token) return; // superseded or destroyed; child already removed
+    entry.contentEl.replaceChildren(...Array.from(tmp.childNodes));
   }
 
   private createEntry(id: string): Entry {
@@ -83,28 +114,42 @@ export class MarginColumn {
       el.removeEventListener("mouseenter", onEnter);
       el.removeEventListener("mouseleave", onLeave);
     };
-    return { el, numberEl, contentEl, content: null, cleanup };
+    return { el, numberEl, contentEl, content: null, token: 0, child: null, lastHeight: 0, cutOff: false, cleanup };
   }
 
-  /** Read phase: heights, plus which notes are cut off. Writes nothing. */
+  private dispose(entry: Entry): void {
+    entry.token++;
+    if (entry.child) this.component.removeChild(entry.child);
+    entry.child = null;
+    entry.cleanup();
+  }
+
+  /** Read phase: heights (last non-zero value when hidden), cut-off state. Writes nothing. */
   measureHeights(): Map<string, number> {
     const heights = new Map<string, number>();
-    this.cutOff.clear();
-    for (const [id, { el }] of this.entries) {
-      heights.set(id, el.offsetHeight);
-      if (el.scrollHeight > el.offsetHeight + 2) this.cutOff.add(id);
+    for (const [id, entry] of this.entries) {
+      const h = entry.el.offsetHeight;
+      if (h > 0) {
+        entry.lastHeight = h;
+        entry.cutOff = entry.el.scrollHeight > h + 2;
+      }
+      heights.set(id, entry.lastHeight);
     }
     return heights;
   }
 
   /** Write phase: positions and classes only. */
   apply(result: LayoutResult): void {
+    if (this.geometry) {
+      this.el.style.left = `${this.geometry.left}px`;
+      this.el.style.width = `${this.geometry.width}px`;
+    }
     const collapsed = new Set(result.collapsed);
-    for (const [id, { el }] of this.entries) {
+    for (const [id, { el, cutOff }] of this.entries) {
       const top = result.placed.get(id);
       if (top !== undefined) el.style.top = `${top}px`;
       el.toggleClass("is-collapsed", collapsed.has(id) || top === undefined);
-      el.toggleClass("is-cut-off", this.cutOff.has(id));
+      el.toggleClass("is-cut-off", cutOff);
     }
   }
 
@@ -118,7 +163,7 @@ export class MarginColumn {
 
   destroy(): void {
     this.unsubscribe();
-    for (const entry of this.entries.values()) entry.cleanup();
+    for (const entry of this.entries.values()) this.dispose(entry);
     this.entries.clear();
     this.el.remove();
   }
