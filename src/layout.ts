@@ -13,8 +13,8 @@ export interface LayoutNote { id: string; refTop: number; height: number }
  */
 export function buildCells(columnHeight: number, obstacles: Band[], spacing: number): Band[] {
   const ranges: Band[] = obstacles.map((o) => ({
-    top: Math.max(0, o.top - spacing),
-    bottom: Math.min(columnHeight, o.bottom + spacing),
+    top: Math.min(columnHeight, Math.max(0, o.top - spacing)),
+    bottom: Math.min(columnHeight, Math.max(0, o.bottom + spacing)),
   }));
   // The column bottom is a zero-height proscribed range.
   ranges.push({ top: columnHeight, bottom: columnHeight });
