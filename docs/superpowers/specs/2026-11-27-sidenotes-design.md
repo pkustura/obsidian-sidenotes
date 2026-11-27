@@ -117,7 +117,7 @@ Each adapter finds references, renders note elements, measures them, calls the l
 | Setting | Default | Effect |
 |---|---|---|
 | Sidenote marker | `~` | The character(s) after `[^` / `^[` that mark a sidenote. Validated as above |
-| Margin side | Right | Which margin holds notes |
+| Margin side | Right | Right, Left, **Both, overflow** (notes go in the main margin, which is the right one; a note that would collapse there tries the left margin before collapsing), or **Both, alternate** (notes alternate right, left, right in document order; a note that doesn't fit on its side tries the other side). Added 2026-11-27 at the user's request |
 | Note width | 240px | Width of the sidenote column |
 | Make room for sidenotes | Off | When on, narrows the text column (overrides readable line width for notes containing sidenotes) so the margin always fits the note width |
 | Prioritize note at cursor | On | Live Preview only. The note whose reference is nearest the cursor gets priority (see below). Turn off if rearranging while moving the cursor is distracting |
@@ -141,7 +141,13 @@ The setting changes apply live to open views.
   - **A note too tall to fit near its line, even at top priority,** opens inline below its line, as in narrow mode.
   - **Cursor priority is debounced** (~300ms after the cursor settles on a new line), so arrowing through a crowded passage doesn't flicker. It only changes anything when the note near the cursor would otherwise be collapsed. In uncrowded text nothing moves. (Builder's call on the exact delay.)
 - **Hover link:** hovering a reference highlights its note and vice versa (the sidenotes.js `highlighted` / `hovering` classes).
-- **Clicking a margin note** in Live Preview places the cursor at its definition (reference form) or at its reference (inline form), so the note can be edited.
+- **Editing a margin note in Live Preview** (user request, 2026-11-27): clicking a margin note turns it into an editable text box in place, showing the raw note text after its number.
+  - Every edit is written straight back to the source, so it lands in the same undo history as normal typing:
+    - a reference note writes to its definition text after `[^~label]: `, and new lines become indented continuation lines;
+    - an inline note writes to the text between `^[~` and `]`, where new lines aren't allowed.
+  - Escape, or clicking outside the box, ends editing and the note renders again.
+  - While a note is being edited, its layout position is frozen, so the box doesn't jump as it grows.
+  - Reading view margin notes stay read-only.
 - **Mobile:** always narrow mode.
 - **Source mode** (Live Preview off): no rendering, raw markdown only, matching how Obsidian treats footnotes there.
 - **Styling:** uses Obsidian CSS variables (`--text-muted`, `--font-smaller`, `--background-modifier-border`) so it fits every theme. Light/dark mode comes for free.
@@ -163,7 +169,6 @@ The setting changes apply live to open views.
 - **Publishing:** files already fall back to footnotes anywhere. For real sidenotes when published:
   - Obsidian Publish doesn't run plugins, but a site with a custom domain can load `publish.js`/`publish.css`, and the Reading-view adapter could likely be adapted to that.
   - Alternatively, a Pandoc filter or a static-site plugin.
-- Left/right alternating columns, as sidenotes.js supports.
 
 ## Left to the builder
 

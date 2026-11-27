@@ -493,7 +493,7 @@ How it behaves:
   - `cursorNearest = prioritizeCursor ? nearestNoteId(notes, head, { from: doc.line(max(1, cur - 3)).from, to: doc.line(min(doc.lines, cur + 3)).to }) : null`, where `cur` is the cursor's line number. That covers refs within ±3 lines of the cursor.
 - **Hover.** Hovering a `.sidenote-ref` widget ↔ its margin note toggles `.is-hovering` on both (`column.setHighlighted`, plus the widget's DOM class).
 - **write.** `column.apply(result)` and `column.setMode(mode)`. If collapsed or mode differ from the field, dispatch `setCollapsed` / `setMode` in a `queueMicrotask`. Never dispatch inside `write`.
-- **Clicks.** Clicking a margin note dispatches a selection to `def.from + "[^~label]: ".length` (ref notes) or `refs[0].from + 3` (inline), and focuses the editor.
+- **Clicks.** Clicking a margin note is handled by Task 12 (edit in place); leave `column.onNoteClick` unset here.
 
 - [ ] **Step 1: Implement `sidenoteLayoutPlugin`** as described.
 - [ ] **Step 2: Build and link.** `npm run build && scripts/link-vault.sh`. Expected: no type errors.
@@ -502,7 +502,6 @@ How it behaves:
   - **edit-in-place:** typing a long sentence into a definition grows the margin note, and neighbours re-pack within ~1 frame of the pause;
   - crowded with "prioritize note at cursor" on: moving the cursor onto a collapsed ref's line swaps its note in after ~300 ms; arrowing quickly through doesn't flicker; with the setting off, nothing moves on cursor change;
   - scrolling a 2000-line note (make one by duplicating crowded 50×) stays smooth, and notes stay aligned when scrolling back;
-  - clicking a margin note puts the cursor in its definition.
 - [ ] **Step 4: Commit.** `git add -A && git commit -m "feat: live preview margin layout"`
 
 ---
@@ -557,3 +556,120 @@ How it behaves:
   - set Margin side to Left → the notes move to the left in both views, and the layout behaves the same;
   - turning everything back to defaults restores the original look.
 - [ ] **Step 3: Commit.** `git add -A && git commit -m "feat: make-room setting, left margin, README"`
+
+---
+
+### Task 11: Both margins (overflow and alternate)
+
+This is a user request from 2026-11-27. See the spec's "Margin side" row.
+
+**Files:**
+- Modify: `src/layout.ts`, `src/settings.ts`, `src/reading.ts`, `src/editor.ts`
+- Test: `tests/layout.test.ts`
+
+**Interfaces:**
+- Consumes: `layoutSidenotes`, `LayoutInput`, `LayoutResult` (Task 4); `columnGeometry` (Task 6); `MarginColumn` (Task 5).
+- Produces:
+
+```ts
+// layout.ts
+export type Side = "left" | "right";
+export interface ColumnsInput {
+  columnHeight: number; notes: LayoutNote[]; spacing: number; maxDrift: number; priority: string[];
+  sides: Side[];                       // sides with room, main side first; length 1 or 2
+  obstacles: Record<Side, Band[]>;
+  alternate: boolean;
+}
+export interface ColumnsResult { placed: Map<string, { side: Side; top: number }>; collapsed: string[] } // collapsed in doc order
+export function layoutColumns(input: ColumnsInput): ColumnsResult;
+export function resultForSide(r: ColumnsResult, side: Side): LayoutResult; // ids not placed on `side` are listed as collapsed
+// settings.ts
+side: "right" | "left" | "both-overflow" | "both-alternate"
+```
+
+The algorithm:
+1. Assign notes to columns.
+   - Overflow (`alternate: false`): every note goes to `sides[0]`.
+   - Alternate: the note at document index i goes to `sides[i % sides.length]`.
+2. Lay out each column with `layoutSidenotes`, using that column's notes, its own obstacles, and `priority` filtered to those notes.
+3. If there are two sides, re-lay out each column with its own notes plus the notes the *other* column collapsed. Its own notes keep priority: priority is its own filtered priority, then the other column's collapsed notes in document order. A note placed by both passes keeps its first placement.
+4. A note is collapsed only if no column placed it.
+
+**Mode and geometry, per adapter:**
+- Compute `columnGeometry` for each side the setting allows ("both-*" means both).
+- `sides` is the allowed sides whose free space is ≥ noteWidth + gap. In the "both" modes the right side is the main side.
+- If `sides` is empty, the view is in narrow mode.
+- Each adapter keeps one `MarginColumn` per side.
+  - Both columns get all notes from `setNotes`.
+  - Heights are measured from the right column, or the left one if right is absent; the widths are equal.
+  - Each column gets `apply(resultForSide(r, side))`.
+
+- [ ] **Step 1: Write the failing tests** in `describe("layoutColumns")`. Shared setup: `three` from Task 4, plus `spacing: 10`, `columnHeight: 1000`, `maxDrift: 30`, and no obstacles.
+  - `sides: ["right"]`, `alternate: false`: same placed tops and collapsed list as `layoutSidenotes` (`collapsed` = `["3"]`).
+  - `sides: ["right","left"]`, `alternate: false`: notes 1 and 2 are on the right, note 3 is on the left at top 120, and `collapsed` is `[]`.
+  - `sides: ["right","left"]`, `alternate: true`: note 1 is right at 100, note 2 is left at 110, note 3 is right, and `collapsed` is `[]`.
+  - An obstacle `{top:90,bottom:200}` on the right only, with `sides: ["right","left"]`, `alternate: false`: every note is placed on the left.
+  - `resultForSide` lists notes placed on the other side as collapsed.
+- [ ] **Step 2: Run the tests.** `npx vitest run tests/layout.test.ts`. Expected: the new tests FAIL.
+- [ ] **Step 3: Implement** `layoutColumns` and `resultForSide`. Add the setting option with dropdown labels "Right", "Left", "Both — overflow to the other side" and "Both — alternate sides". Make both adapters use per-side columns.
+- [ ] **Step 4: Verify.** `npm test && npm run build`. Then the manual check in both views, with a wide window and no sidebars, on the crowded note:
+  - With "Both — overflow", notes the right margin can't fit appear on the left.
+  - With "Both — alternate", notes alternate sides.
+  - In neither mode do notes overlap.
+- [ ] **Step 5: Commit.** `git add src tests && git commit -m "feat: use both margins (overflow / alternate)"`
+
+---
+
+### Task 12: Edit sidenotes in the margin (Live Preview)
+
+This is a user request from 2026-11-27. See the spec bullet "Editing a margin note in Live Preview".
+
+**Files:**
+- Create: `src/edit-note.ts`
+- Modify: `src/column.ts`, `src/editor.ts`, `styles.css`
+- Test: `tests/edit-note.test.ts`
+
+**Interfaces:**
+- Consumes: `ParsedSidenote`, `SourceRange`, `parseSidenotes` (Task 2); the Live Preview layout plugin (Task 8).
+- Produces:
+
+```ts
+// edit-note.ts (pure)
+export function noteContentRange(note: ParsedSidenote, src: string, marker: string): SourceRange;
+  // ref: from just after "[^<marker><label>]:" plus following spaces on the def's first line, to def.to
+  // inline: from just after "^[<marker>" to just before the closing "]"
+export function contentToSource(note: ParsedSidenote, text: string): string;
+  // ref: "\n" → "\n    " (indented continuation); trailing blank lines dropped
+  // inline: newlines → single spaces
+// column.ts
+beginEdit(id: string, text: string, onInput: (text: string) => void, onEnd: () => void): void; // contentEl → <textarea class="sidenote-editor">, auto-grows, focused
+endEdit(): void;                                                                                   // restores rendered content
+readonly editingId: string | null;
+```
+
+How it behaves:
+- Clicking a margin note in Live Preview calls `beginEdit` with `note.content`.
+- On each input, dispatch `{ changes: { ...noteContentRange(current note, doc, marker), insert: contentToSource(note, text) } }` to the editor. Look up the current note by id from `sidenoteField` *after* the previous change, so the ranges stay current.
+- Pressing Escape or blurring the box calls `endEdit`.
+- While `editingId` is set:
+  - `setNotes` skips re-rendering that note;
+  - layout keeps its previous top. Pass it to `layoutSidenotes` as top priority, with the measured height of the textarea.
+- The textarea shares the note's font, using Obsidian variables only.
+
+- [ ] **Step 1: Write the failing tests** in `tests/edit-note.test.ts`, for both the default marker and the `"sn-"` marker:
+  - `noteContentRange` returns exactly the text after `[^~x]: ` for a one-line def;
+  - it covers continuation lines for a multi-line def;
+  - it returns the inner text of `^[~inline text]`;
+  - `contentToSource` indents new lines for ref notes and flattens them for inline notes;
+  - a round trip holds: replacing `noteContentRange` with `contentToSource(note, "new\ntext")` and re-parsing gives the content `"new\ntext"` for a ref note.
+- [ ] **Step 2: Run the tests.** `npx vitest run tests/edit-note.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement** `edit-note.ts`, then `beginEdit`/`endEdit` and the Live Preview wiring.
+- [ ] **Step 4: Verify.** `npm test && npm run build`. Then the manual check in Live Preview:
+  - clicking a margin note shows its raw text in a box in the margin;
+  - typing updates the definition line at the bottom live;
+  - Cmd+Z undoes margin edits;
+  - Escape or clicking away renders the note;
+  - editing an inline note updates `^[~…]` in the text;
+  - the box doesn't jump while typing.
+- [ ] **Step 5: Commit.** `git add src tests styles.css && git commit -m "feat: edit sidenotes in the margin"`
+
