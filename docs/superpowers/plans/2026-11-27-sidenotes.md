@@ -607,7 +607,7 @@ The algorithm:
 - [ ] **Step 1: Write the failing tests** in `describe("layoutColumns")`. Shared setup: `three` from Task 4, plus `spacing: 10`, `columnHeight: 1000`, `maxDrift: 30`, and no obstacles.
   - `sides: ["right"]`, `alternate: false`: same placed tops and collapsed list as `layoutSidenotes` (`collapsed` = `["3"]`).
   - `sides: ["right","left"]`, `alternate: false`: notes 1 and 2 are on the right, note 3 is on the left at top 120, and `collapsed` is `[]`.
-  - `sides: ["right","left"]`, `alternate: true`: note 1 is right at 100, note 2 is left at 110, note 3 is right, and `collapsed` is `[]`.
+  - `sides: ["right","left"]`, `alternate: true`: note 1 is right at 80, note 3 is right at 140 (packed together), note 2 is left at 110, and `collapsed` is `[]`.
   - An obstacle `{top:90,bottom:200}` on the right only, with `sides: ["right","left"]`, `alternate: false`: every note is placed on the left.
   - `resultForSide` lists notes placed on the other side as collapsed.
 - [ ] **Step 2: Run the tests.** `npx vitest run tests/layout.test.ts`. Expected: the new tests FAIL.
