@@ -43,3 +43,35 @@
 
 .sidenotes-host { position: relative; }
 .sidenote-hidden-def { display: none; }
+
+/* "Make room": reserve the margin inside the text sizer, only in notes with sidenotes.
+   Without readable line width the text fills the view, so the reserve is plain padding. */
+.sidenotes-make-room .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+  box-sizing: border-box;
+  padding-right: var(--sidenotes-reserve);
+}
+.sidenotes-make-room.sidenotes-left .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-left .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+  padding-right: 0;
+  padding-left: var(--sidenotes-reserve);
+}
+
+/* With readable line width (L), reserve (R) and container width (W = 100%), move the text
+   as little as possible. The far side gets padding p = clamp(0, W - L - R, R) and the box
+   is L + R + p wide, centred:
+   - W >= L + 2R: p = R, the text stays centred (the margin already fits);
+   - L + R <= W < L + 2R: the box fills W and the text slides just far enough;
+   - W < L + R: p = 0, the text sits flush and narrows. */
+.sidenotes-make-room .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+  --sidenotes-far: clamp(0px, calc(100% - var(--file-line-width) - var(--sidenotes-reserve)), var(--sidenotes-reserve));
+  max-width: calc(var(--file-line-width) + var(--sidenotes-reserve) + var(--sidenotes-far));
+  padding-left: var(--sidenotes-far);
+  padding-right: var(--sidenotes-reserve);
+}
+.sidenotes-make-room.sidenotes-left .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-left .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+  padding-left: var(--sidenotes-reserve);
+  padding-right: var(--sidenotes-far);
+}

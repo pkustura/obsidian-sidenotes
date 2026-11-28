@@ -22,10 +22,13 @@ export class MarginColumn {
   readonly el: HTMLElement;
   onNoteClick: ((id: string) => void) | null = null;
   onNoteHover: ((id: string | null) => void) | null = null;
+  /** Called when any note's rendered size changes (async render, shown after hidden, width change). */
+  onResize: (() => void) | null = null;
 
   private entries = new Map<string, Entry>();
   private geometry: { left: number; width: number } | null = null;
   private unsubscribe: () => void;
+  private resizeObserver = new ResizeObserver(() => this.onResize?.());
 
   /**
    * Host contract: `host` is a positioned element (the column's offset parent).
@@ -52,6 +55,14 @@ export class MarginColumn {
       entry.el.style.maxHeight = `${maxNoteHeightPct}vh`;
       entry.lastHeight = 0;
     }
+  }
+
+  /** Re-renders every note if the file changed (notes resolve links relative to it). */
+  setSourcePath(path: string): boolean {
+    if (path === this.sourcePath) return false;
+    this.sourcePath = path;
+    for (const entry of this.entries.values()) entry.content = null;
+    return true;
   }
 
   /** Stores geometry only; written by apply(). */
@@ -109,7 +120,9 @@ export class MarginColumn {
     el.addEventListener("click", onClick);
     el.addEventListener("mouseenter", onEnter);
     el.addEventListener("mouseleave", onLeave);
+    this.resizeObserver.observe(el);
     const cleanup = () => {
+      this.resizeObserver.unobserve(el);
       el.removeEventListener("click", onClick);
       el.removeEventListener("mouseenter", onEnter);
       el.removeEventListener("mouseleave", onLeave);
@@ -163,6 +176,7 @@ export class MarginColumn {
 
   destroy(): void {
     this.unsubscribe();
+    this.resizeObserver.disconnect();
     for (const entry of this.entries.values()) this.dispose(entry);
     this.entries.clear();
     this.el.remove();

@@ -56,6 +56,7 @@ class ReadingController {
     this.column = new MarginColumn(host, plugin, file.path, this.component);
     this.column.onNoteHover = (id) => this.highlight(id);
     this.column.onNoteClick = () => {};
+    this.column.onResize = () => this.schedule();
     this.lastMarker = plugin.settings.marker;
 
     const mo = new MutationObserver(() => this.schedule());
@@ -86,6 +87,7 @@ class ReadingController {
     this.byKey = new Map();
     for (const n of this.notes) if (!this.byKey.has(keyOfNote(n))) this.byKey.set(keyOfNote(n), n);
     if (this.clicked && !this.notes.some((n) => n.id === this.clicked)) this.clicked = null;
+    this.host.toggleClass("has-sidenotes", this.notes.length > 0);
     this.column.setNotes(this.notes.map((n) => ({ id: n.id, number: n.number, content: n.content })));
     this.schedule();
   }
@@ -166,6 +168,7 @@ class ReadingController {
     // ---- write ----
     if (this.mode === "narrow" && mode === "wide") this.expanded.clear();
     this.mode = mode;
+    this.host.toggleClass("has-sidenotes", this.notes.length > 0);
     this.column.setGeometry({ left: geo.left, width: geo.width });
     this.column.setMode(mode);
     this.column.apply(result);
@@ -282,7 +285,7 @@ class ReadingController {
     this.inlineEls.clear();
     this.column.destroy();
     this.component.unload();
-    this.host.removeClass("sidenotes-host");
+    this.host.removeClasses(["sidenotes-host", "has-sidenotes"]);
     this.host.querySelectorAll(".sidenote-hidden-def").forEach((el) => el.removeClass("sidenote-hidden-def"));
   }
 }

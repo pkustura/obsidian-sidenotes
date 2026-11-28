@@ -42,6 +42,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           view.scrollDOM.addClass("sidenotes-host");
           this.column = new MarginColumn(view.scrollDOM, plugin, file.path, this.component);
           this.column.onNoteHover = (id) => this.highlight(id);
+          this.column.onResize = () => this.schedule();
           // Re-measure when an async note render changes heights.
           this.observer = new MutationObserver(() => this.schedule());
           this.observer.observe(this.column.el, { childList: true, subtree: true });
@@ -61,12 +62,19 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
 
       syncNotes(): void {
         const { notes } = this.view.state.field(field);
+        // "Make room" (styles.css) only reserves space where sidenotes render. Set before
+        // paint so the text doesn't flash at full width when switching notes.
+        const lp = !!this.view.state.field(editorLivePreviewField, false);
+        this.view.dom.toggleClass("has-sidenotes", !!this.column && lp && notes.length > 0);
         if (notes === this.lastNotes || !this.column) return;
         this.lastNotes = notes;
         this.column.setNotes(notes.map((n) => ({ id: n.id, number: n.number, content: n.content })));
       }
 
       update(u: ViewUpdate): void {
+        // Obsidian reuses the editor across files; follow the file for link resolution.
+        const file = u.state.field(editorInfoField, false)?.file;
+        if (file && this.column?.setSourcePath(file.path)) this.lastNotes = null;
         this.syncNotes();
         const fieldChanged = u.startState.field(field).clicked !== u.state.field(field).clicked;
         const lpChanged = u.startState.field(editorLivePreviewField, false) !== u.state.field(editorLivePreviewField, false);
@@ -184,6 +192,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
         this.column?.destroy();
         this.component.unload();
         this.view.scrollDOM.removeClass("sidenotes-host");
+        this.view.dom.removeClass("has-sidenotes");
       }
     },
     {

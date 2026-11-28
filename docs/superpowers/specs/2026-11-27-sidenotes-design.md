@@ -117,9 +117,9 @@ Each adapter finds references, renders note elements, measures them, calls the l
 | Setting | Default | Effect |
 |---|---|---|
 | Sidenote marker | `~` | The character(s) after `[^` / `^[` that mark a sidenote. Validated as above |
-| Margin side | Right | Right, Left, **Both, overflow** (notes go in the main margin, which is the right one; a note that would collapse there tries the left margin before collapsing), or **Both, alternate** (notes alternate right, left, right in document order; a note that doesn't fit on its side tries the other side). Added 2026-11-27 at the user's request |
+| Margin side | Right | Right, Left, **Both, overflow** (notes go in the main margin, which is the right one; a note that would collapse there tries the left margin before collapsing), or **Both, alternate** (notes alternate right, left, right in document order; a note that doesn't fit on its side tries the other side). Added 2026-11-27 at the user's request. With "Make room" on, overflow reserves only the right margin, and alternate reserves both and keeps the text centred (see plan Task 11) |
 | Note width | 240px | Width of the sidenote column |
-| Make room for sidenotes | Off | When on, narrows the text column (overrides readable line width for notes containing sidenotes) so the margin always fits the note width |
+| Make room for sidenotes | Off | When on, notes containing sidenotes reserve the margin, moving the text as little as possible: no change while the margin already fits, then the text slides toward the other side, then it narrows (user, 2026-11-28) |
 | Prioritize note at cursor | On | Live Preview only. The note whose reference is nearest the cursor gets priority (see below). Turn off if rearranging while moving the cursor is distracting |
 | Max drift | 10× line height (raised from 1.5 after testing: 1.5 collapsed too often) | `maxDrift`: how far a note may be pushed from its reference before it collapses instead |
 | Minimum gap | 16px | `spacing` in layout (sidenotes.js used 60 for its site; tighter suits Obsidian) |

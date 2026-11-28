@@ -604,6 +604,13 @@ The algorithm:
   - Heights are measured from the right column, or the left one if right is absent; the widths are equal.
   - Each column gets `apply(resultForSide(r, side))`.
 
+**Make room, per mode.** The user asked on 2026-11-28 that make-room move the text as little as possible. Task 10's CSS is built on that: the far side gets padding `p = clamp(0, W − L − R, R)`.
+- **Right / Left (Task 10):** reserve one side. The text stays centred while the margin fits, then slides toward the far side, then narrows.
+- **Both, overflow:** reserve the **right side only**, exactly as in Right mode. The left margin is used only when it already has room. Rationale: overflow is about crowding, and reserving the left in every note with sidenotes would narrow text that usually doesn't need it. Rejected: reserving the left only when the right column actually collapses notes. The reservation changes the line wrapping, which moves the refs, which can flip the decision, so it is a layout feedback loop.
+- **Both, alternate:** reserve **both sides**. Both get padding R and the box is `L + 2R` wide, centred. The text stays centred while both margins fit, then narrows symmetrically. Sliding it would starve one side, so it doesn't slide.
+- Implementation: in `applyBodyClasses`, `sidenotes-left` is set for Left only, and a new `sidenotes-both` is set for Both, alternate. Add one CSS rule pair for `.sidenotes-make-room.sidenotes-both`, with and without readable line width. Both, overflow needs no new CSS (it is the Right rule).
+- Manual check addition: with make-room on and the window narrowing, overflow mode behaves like Right. Alternate mode keeps the text centred and narrows it from both sides.
+
 - [ ] **Step 1: Write the failing tests** in `describe("layoutColumns")`. Shared setup: `three` from Task 4, plus `spacing: 10`, `columnHeight: 1000`, `maxDrift: 30`, and no obstacles.
   - `sides: ["right"]`, `alternate: false`: same placed tops and collapsed list as `layoutSidenotes` (`collapsed` = `["3"]`).
   - `sides: ["right","left"]`, `alternate: false`: notes 1 and 2 are on the right, note 3 is on the left at top 120, and `collapsed` is `[]`.
