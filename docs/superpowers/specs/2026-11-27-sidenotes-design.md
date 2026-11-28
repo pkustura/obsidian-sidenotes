@@ -117,7 +117,8 @@ Each adapter finds references, renders note elements, measures them, calls the l
 | Setting | Default | Effect |
 |---|---|---|
 | Sidenote marker | `~` | The character(s) after `[^` / `^[` that mark a sidenote. Validated as above |
-| Margin side | Right | Right, Left, **Both, overflow** (notes go in the main margin, which is the right one; a note that would collapse there tries the left margin before collapsing), or **Both, alternate** (notes alternate right, left, right in document order; a note that doesn't fit on its side tries the other side). Added 2026-11-27 at the user's request. With "Make room" on, overflow reserves only the right margin, and alternate reserves both and keeps the text centred (see plan Task 11) |
+| Margin side | Right | Right, Left, or **Alternate** (notes alternate right, left, right in document order; a note that doesn't fit on its side tries the other side). Added 2026-11-27 at the user's request; reshaped 2026-11-28 (user) from four dropdown values into this dropdown plus the toggle below. With "Make room" on, Right/Left reserve their side only (also with overflow), and Alternate reserves both and keeps the text centred |
+| Overflow to the other side | Off | Right/Left only (hidden for Alternate, which always does this): a note that would collapse in the main margin tries the opposite margin first. Saved "both-overflow" migrates to Right + overflow, "both-alternate" to Alternate |
 | Note width | 240px | Width of the sidenote column |
 | Make room for sidenotes | Off | When on, notes containing sidenotes reserve the margin, moving the text as little as possible: no change while the margin already fits, then the text slides toward the other side, then it narrows (user, 2026-11-28) |
 | Prioritize note at cursor | On | Live Preview only. The note whose reference is nearest the cursor gets priority (see below). Turn off if rearranging while moving the cursor is distracting |

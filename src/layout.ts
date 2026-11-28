@@ -174,3 +174,76 @@ export function layoutSidenotes(input: LayoutInput): LayoutResult {
   }
   return { placed, collapsed: notes.filter((n) => collapsedIds.has(n.id)).map((n) => n.id) };
 }
+
+export type Side = "left" | "right";
+
+export interface ColumnsInput {
+  columnHeight: number;
+  notes: LayoutNote[];
+  spacing: number;
+  maxDrift: number;
+  priority: string[];
+  /** Sides with room, main side first; length 1 or 2. */
+  sides: Side[];
+  obstacles: Record<Side, Band[]>;
+  /** Alternate sides in document order instead of overflowing from the main side. */
+  alternate: boolean;
+}
+export interface ColumnsResult {
+  placed: Map<string, { side: Side; top: number }>;
+  /** Ids no column placed, in document order. */
+  collapsed: string[];
+  /** All note ids in document order. */
+  order: string[];
+}
+
+/**
+ * Lay notes out over one or two margins. Each column first places its own
+ * notes; then each column retries the notes the other one collapsed, after
+ * its own (which keep priority). The first side to place a note keeps it.
+ */
+export function layoutColumns(input: ColumnsInput): ColumnsResult {
+  const { notes, sides, priority, alternate } = input;
+  const order = notes.map((n) => n.id);
+  const run = (side: Side, colNotes: LayoutNote[], extra: string[]) => {
+    const ids = new Set(colNotes.map((n) => n.id));
+    return layoutSidenotes({
+      columnHeight: input.columnHeight,
+      notes: colNotes,
+      obstacles: input.obstacles[side],
+      spacing: input.spacing,
+      maxDrift: input.maxDrift,
+      priority: [...priority.filter((id) => ids.has(id) && !extra.includes(id)), ...extra],
+    });
+  };
+
+  const own = new Map<Side, LayoutNote[]>(sides.map((s) => [s, []]));
+  notes.forEach((n, i) => own.get(alternate ? sides[i % sides.length] : sides[0])!.push(n));
+
+  const first = new Map(sides.map((s) => [s, run(s, own.get(s)!, [])]));
+  const final = new Map(first);
+  if (sides.length === 2) {
+    for (const [i, side] of sides.entries()) {
+      const other = sides[1 - i];
+      const extra = first.get(other)!.collapsed;
+      if (extra.length === 0) continue;
+      const extraSet = new Set(extra);
+      // Document order for packing; own notes still first in priority.
+      const colNotes = notes.filter((n) => extraSet.has(n.id) || own.get(side)!.includes(n));
+      final.set(side, run(side, colNotes, extra));
+    }
+  }
+
+  const placed = new Map<string, { side: Side; top: number }>();
+  for (const side of sides) {
+    for (const [id, top] of final.get(side)!.placed) if (!placed.has(id)) placed.set(id, { side, top });
+  }
+  return { placed, collapsed: order.filter((id) => !placed.has(id)), order };
+}
+
+/** One column's view of a ColumnsResult: notes on other sides count as collapsed. */
+export function resultForSide(r: ColumnsResult, side: Side): LayoutResult {
+  const placed = new Map<string, number>();
+  for (const [id, p] of r.placed) if (p.side === side) placed.set(id, p.top);
+  return { placed, collapsed: r.order.filter((id) => !placed.has(id)) };
+}

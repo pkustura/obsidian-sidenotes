@@ -26,7 +26,8 @@ Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** 
 | Setting | Default | |
 |---|---|---|
 | Sidenote marker | `~` | Characters after `[^` / `^[` that mark a sidenote |
-| Margin side | Right | Which margin holds the notes |
+| Margin side | Right | Right, Left, or Alternate (both margins, alternating in order) |
+| Overflow to the other side | Off | Right/Left: notes that don't fit try the opposite margin before collapsing |
 | Note width | 240 px | Width of the sidenote column |
 | Make room for sidenotes | Off | Narrow the text column so the margin always fits, only in notes that have sidenotes |
 | Prioritize note at cursor | On | Live Preview only |

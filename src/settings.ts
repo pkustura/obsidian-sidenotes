@@ -2,10 +2,12 @@ import { Notice, PluginSettingTab, Setting } from "obsidian";
 import type { App } from "obsidian";
 import { DEFAULT_MARKER, isValidMarker } from "./parse";
 import type SidenotesPlugin from "./main";
+import type { SideSetting } from "./geometry";
 
 export interface SidenotesSettings {
   marker: string;
-  side: "left" | "right";
+  side: SideSetting;
+  overflow: boolean;
   noteWidth: number;
   makeRoom: boolean;
   prioritizeCursor: boolean;
@@ -17,6 +19,7 @@ export interface SidenotesSettings {
 export const DEFAULT_SETTINGS: SidenotesSettings = {
   marker: DEFAULT_MARKER,
   side: "right",
+  overflow: false,
   noteWidth: 240,
   makeRoom: false,
   prioritizeCursor: true,
@@ -24,6 +27,8 @@ export const DEFAULT_SETTINGS: SidenotesSettings = {
   gap: 16,
   maxNoteHeightPct: 50,
 };
+
+export const SIDE_SETTINGS: SideSetting[] = ["right", "left", "alternate"];
 
 type NumericKey = "noteWidth" | "maxDriftLines" | "gap" | "maxNoteHeightPct";
 
@@ -57,12 +62,26 @@ export class SidenotesSettingTab extends PluginSettingTab {
         d
           .addOption("right", "Right")
           .addOption("left", "Left")
+          .addOption("alternate", "Alternate (both sides)")
           .setValue(s.side)
           .onChange(async (v) => {
-            s.side = v === "left" ? "left" : "right";
+            s.side = SIDE_SETTINGS.includes(v as SideSetting) ? (v as SideSetting) : "right";
             await this.plugin.saveSettings();
+            this.display(); // show or hide the overflow toggle
           }),
       );
+
+    if (s.side !== "alternate") {
+      new Setting(containerEl)
+        .setName("Overflow to the other side")
+        .setDesc("Notes that don't fit in the main margin try the opposite margin before collapsing. (Alternate always does this.)")
+        .addToggle((t) =>
+          t.setValue(s.overflow).onChange(async (v) => {
+            s.overflow = v;
+            await this.plugin.saveSettings();
+          }),
+        );
+    }
 
     this.addNumber("Note width", "Width of the sidenote column, in px.", "noteWidth", 120, 600);
 

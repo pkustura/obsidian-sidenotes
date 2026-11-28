@@ -3,13 +3,12 @@ import type { MarkdownPostProcessorContext, WorkspaceLeaf } from "obsidian";
 import type SidenotesPlugin from "./main";
 import { parseSidenotes } from "./parse";
 import type { ParsedSidenote } from "./parse";
-import { layoutSidenotes } from "./layout";
-import type { Band, LayoutResult } from "./layout";
+import { layoutColumns } from "./layout";
+import type { Band, ColumnsResult, Side } from "./layout";
 import { buildPriority } from "./priority";
-import { decideMode } from "./mode";
 import type { Mode } from "./mode";
-import { MarginColumn } from "./column";
-import { columnGeometry } from "./geometry";
+import { MarginColumns } from "./columns";
+import { planSides } from "./geometry";
 import { keyOfNote, sidenoteKeysForSection } from "./reading-keys";
 
 const OBSTACLE_SELECTOR = "table, img, pre, iframe, video, .internal-embed";
@@ -36,7 +35,7 @@ function postProcess(plugin: SidenotesPlugin, el: HTMLElement, ctx: MarkdownPost
 }
 
 class ReadingController {
-  private column: MarginColumn;
+  private column: MarginColumns;
   private component = new Component();
   private notes: ParsedSidenote[] = [];
   private byKey = new Map<string, ParsedSidenote>();
@@ -53,9 +52,9 @@ class ReadingController {
   constructor(private plugin: SidenotesPlugin, readonly view: MarkdownView, readonly host: HTMLElement, readonly file: TFile) {
     this.component.load();
     host.addClass("sidenotes-host");
-    this.column = new MarginColumn(host, plugin, file.path, this.component);
+    this.column = new MarginColumns(host, plugin, file.path, this.component);
     this.column.onNoteHover = (id) => this.highlight(id);
-    this.column.onNoteClick = () => {};
+    // Re-measure when a note's size changes (async render, shown after hidden).
     this.column.onResize = () => this.schedule();
     this.lastMarker = plugin.settings.marker;
 
@@ -65,10 +64,7 @@ class ReadingController {
     else mo.observe(host, { childList: true, subtree: true });
     const ro = new ResizeObserver(() => this.schedule());
     ro.observe(host);
-    // Re-measure when an async note render changes heights.
-    const co = new MutationObserver(() => this.schedule());
-    co.observe(this.column.el, { childList: true, subtree: true });
-    this.observers.push(mo, ro, co);
+    this.observers.push(mo, ro);
 
     host.addEventListener("click", this.onClick, true);
     host.addEventListener("mouseover", this.onOver);
@@ -123,8 +119,11 @@ class ReadingController {
     const cs = getComputedStyle(sizer);
     const contentLeft = toHostX(sizerRect.left + parseFloat(cs.paddingLeft || "0"));
     const contentRight = toHostX(sizerRect.right - parseFloat(cs.paddingRight || "0"));
-    const geo = columnGeometry({ contentLeft, contentRight, hostRight: this.host.clientWidth, side: s.side, noteWidth: s.noteWidth, gap: s.gap });
-    const mode = decideMode(geo.freeSpace, s.noteWidth, s.gap, Platform.isMobile);
+    const plan = planSides({
+      contentLeft, contentRight, hostRight: this.host.clientWidth,
+      noteWidth: s.noteWidth, gap: s.gap, isMobile: Platform.isMobile, setting: s.side, overflow: s.overflow,
+    });
+    const mode = plan.mode;
 
     const refs = Array.from(sizer.querySelectorAll<HTMLElement>("sup.sidenote-ref[data-sidenote-key]"));
     const firstRefTop = new Map<string, number>();
@@ -136,31 +135,36 @@ class ReadingController {
     });
     const defTargets = refs.map((sup) => sup.querySelector<HTMLAnchorElement>("a.footnote-link")?.getAttribute("href")?.slice(1) ?? null);
 
-    const colLeft = geo.left, colRight = geo.left + geo.width;
-    const obstacles: Band[] = [];
-    sizer.querySelectorAll<HTMLElement>(OBSTACLE_SELECTOR).forEach((o) => {
-      const r = o.getBoundingClientRect();
-      const left = toHostX(r.left), right = toHostX(r.right);
-      if (r.height > 0 && right > colLeft && left < colRight) obstacles.push({ top: toHostY(r.top), bottom: toHostY(r.bottom) });
-    });
+    const obstacles: Record<Side, Band[]> = { left: [], right: [] };
+    const blocks = Array.from(sizer.querySelectorAll<HTMLElement>(OBSTACLE_SELECTOR)).map((o) => o.getBoundingClientRect());
+    for (const side of plan.sides) {
+      const g = plan.geos[side]!;
+      for (const r of blocks) {
+        const left = toHostX(r.left), right = toHostX(r.right);
+        if (r.height > 0 && right > g.left && left < g.left + g.width) obstacles[side].push({ top: toHostY(r.top), bottom: toHostY(r.bottom) });
+      }
+    }
     const columnHeight = toHostY(sizerRect.bottom);
     const lh = parseFloat(cs.lineHeight);
     const lineHeight = Number.isFinite(lh) ? lh : parseFloat(cs.fontSize) * 1.5;
     const heights = this.column.measureHeights();
 
     // ---- compute ----
-    let result: LayoutResult = { placed: new Map(), collapsed: [] };
+    const order = this.notes.map((n) => n.id);
+    let result: ColumnsResult = { placed: new Map(), collapsed: order, order };
     if (mode === "wide") {
       const layoutNotes = this.notes
         .filter((n) => firstRefTop.has(n.id))
         .map((n) => ({ id: n.id, refTop: firstRefTop.get(n.id)!, height: heights.get(n.id) ?? 0 }));
-      result = layoutSidenotes({
+      result = layoutColumns({
         columnHeight,
         notes: layoutNotes,
         obstacles,
         spacing: s.gap,
         maxDrift: s.maxDriftLines * lineHeight,
         priority: buildPriority(layoutNotes.map((n) => n.id), this.clicked, null),
+        sides: plan.sides,
+        alternate: s.side === "alternate",
       });
     }
     const collapsed = new Set(result.collapsed);
@@ -169,9 +173,7 @@ class ReadingController {
     if (this.mode === "narrow" && mode === "wide") this.expanded.clear();
     this.mode = mode;
     this.host.toggleClass("has-sidenotes", this.notes.length > 0);
-    this.column.setGeometry({ left: geo.left, width: geo.width });
-    this.column.setMode(mode);
-    this.column.apply(result);
+    this.column.apply(mode, plan.geos, result);
     refs.forEach((sup, i) => {
       const id = refIds[i];
       const note = id ? this.notes.find((n) => n.id === id) : undefined;

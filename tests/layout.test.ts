@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCells, packCell, layoutSidenotes, type Band, type LayoutNote } from "../src/layout";
+import { buildCells, packCell, layoutSidenotes, type Band, type LayoutNote, layoutColumns, resultForSide } from "../src/layout";
 
 describe("buildCells", () => {
   it("splits the column around padded, merged obstacles", () => {
@@ -161,5 +161,62 @@ describe("layoutSidenotes", () => {
       ],
       [{ top: 135, bottom: 205 }], ["1", "2", "3", "4", "5"],
     );
+  });
+});
+
+describe("layoutColumns", () => {
+  const three = [
+    { id: "1", refTop: 100, height: 50 },
+    { id: "2", refTop: 110, height: 50 },
+    { id: "3", refTop: 120, height: 50 },
+  ];
+  const base = {
+    columnHeight: 1000, spacing: 10, maxDrift: 30, notes: three, priority: ["1", "2", "3"],
+    obstacles: { left: [], right: [] },
+  };
+  const sidesOf = (r: ReturnType<typeof layoutColumns>) =>
+    Object.fromEntries([...r.placed].map(([id, p]) => [id, p.side]));
+
+  it("one side matches layoutSidenotes", () => {
+    const r = layoutColumns({ ...base, sides: ["right"], alternate: false });
+    const single = layoutSidenotes({ ...base, obstacles: [] });
+    expect(r.collapsed).toEqual(["3"]);
+    expect(r.collapsed).toEqual(single.collapsed);
+    for (const [id, top] of single.placed) expect(r.placed.get(id)).toEqual({ side: "right", top });
+  });
+
+  it("overflow: what the main side collapses goes to the other side", () => {
+    const r = layoutColumns({ ...base, sides: ["right", "left"], alternate: false });
+    expect(sidesOf(r)).toEqual({ "1": "right", "2": "right", "3": "left" });
+    expect(r.placed.get("3")!.top).toBe(120);
+    expect(r.collapsed).toEqual([]);
+  });
+
+  it("alternate: notes alternate sides in document order", () => {
+    const r = layoutColumns({ ...base, sides: ["right", "left"], alternate: true });
+    expect(r.placed.get("1")).toEqual({ side: "right", top: 80 });
+    expect(r.placed.get("3")).toEqual({ side: "right", top: 140 });
+    expect(r.placed.get("2")).toEqual({ side: "left", top: 110 });
+    expect(r.collapsed).toEqual([]);
+  });
+
+  it("an obstacle on the main side sends notes to the other side", () => {
+    const r = layoutColumns({
+      ...base, sides: ["right", "left"], alternate: false,
+      obstacles: { left: [], right: [{ top: 90, bottom: 200 }] },
+    });
+    // The left column faces the same crowding a single column would.
+    expect(sidesOf(r)).toEqual({ "1": "left", "2": "left" });
+    expect(r.collapsed).toEqual(["3"]);
+  });
+
+  it("resultForSide lists notes on the other side as collapsed", () => {
+    const r = layoutColumns({ ...base, sides: ["right", "left"], alternate: false });
+    const right = resultForSide(r, "right");
+    expect([...right.placed.keys()].sort()).toEqual(["1", "2"]);
+    expect(right.collapsed).toEqual(["3"]);
+    const left = resultForSide(r, "left");
+    expect([...left.placed.keys()]).toEqual(["3"]);
+    expect(left.collapsed).toEqual(["1", "2"]);
   });
 });

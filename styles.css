@@ -75,3 +75,17 @@
   padding-left: var(--sidenotes-reserve);
   padding-right: var(--sidenotes-far);
 }
+
+/* "Both, alternate" reserves both margins and keeps the text centred: it narrows
+   symmetrically once both no longer fit. ("Both, overflow" uses the right-side rules.) */
+.sidenotes-make-room.sidenotes-both .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-both .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+  padding-left: var(--sidenotes-reserve);
+  padding-right: var(--sidenotes-reserve);
+}
+.sidenotes-make-room.sidenotes-both .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-both .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+  max-width: calc(var(--file-line-width) + 2 * var(--sidenotes-reserve));
+  padding-left: var(--sidenotes-reserve);
+  padding-right: var(--sidenotes-reserve);
+}

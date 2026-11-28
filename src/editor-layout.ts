@@ -3,11 +3,10 @@ import { EditorView, ViewPlugin } from "@codemirror/view";
 import type { PluginValue, ViewUpdate } from "@codemirror/view";
 import { Component, Platform, editorInfoField, editorLivePreviewField } from "obsidian";
 import type SidenotesPlugin from "./main";
-import { MarginColumn } from "./column";
-import { columnGeometry } from "./geometry";
-import { layoutSidenotes } from "./layout";
-import type { Band, LayoutResult } from "./layout";
-import { decideMode } from "./mode";
+import { MarginColumns } from "./columns";
+import { planSides } from "./geometry";
+import { layoutColumns } from "./layout";
+import type { Band, ColumnsResult, Side } from "./layout";
 import type { Mode } from "./mode";
 import { buildPriority, nearestNoteId } from "./priority";
 import { refreshNotes, setClicked, setCollapsed, setMode, toggleExpanded } from "./editor";
@@ -17,20 +16,19 @@ const OBSTACLE_SELECTOR = "table, img, pre, iframe, video, .internal-embed, .cm-
 const CURSOR_DEBOUNCE_MS = 300;
 
 interface Measured {
-  geo: { left: number; width: number };
+  geos: Partial<Record<Side, { left: number; width: number }>>;
   mode: Mode;
-  result: LayoutResult;
+  result: ColumnsResult;
 }
 
-/** Live Preview margin layer: one MarginColumn per editor, laid out in CodeMirror's measure cycle. */
+/** Live Preview margin layer: one MarginColumns per editor, laid out in CodeMirror's measure cycle. */
 export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<SidenoteEditorState>) {
   return ViewPlugin.fromClass(
     class implements PluginValue {
-      column: MarginColumn | null = null;
+      column: MarginColumns | null = null;
       component = new Component();
       cursorNearest: string | null = null;
       cursorTimer = 0;
-      observer: MutationObserver | null = null;
       unsubscribe: () => void;
       marker = plugin.settings.marker;
       lastNotes: unknown = null;
@@ -40,12 +38,10 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
         const file = view.state.field(editorInfoField, false)?.file;
         if (file) {
           view.scrollDOM.addClass("sidenotes-host");
-          this.column = new MarginColumn(view.scrollDOM, plugin, file.path, this.component);
+          this.column = new MarginColumns(view.scrollDOM, plugin, file.path, this.component);
           this.column.onNoteHover = (id) => this.highlight(id);
+          // Re-measure when a note's size changes (async render, shown after hidden).
           this.column.onResize = () => this.schedule();
-          // Re-measure when an async note render changes heights.
-          this.observer = new MutationObserver(() => this.schedule());
-          this.observer.observe(this.column.el, { childList: true, subtree: true });
           this.syncNotes();
         }
         this.unsubscribe = plugin.onSettingsChange(() => this.onSettings());
@@ -117,17 +113,18 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
         const toHostX = (x: number) => x - scrollRect.left + view.scrollDOM.scrollLeft;
         const contentRect = view.contentDOM.getBoundingClientRect();
         const cs = getComputedStyle(view.contentDOM);
-        const geo = columnGeometry({
+        const plan = planSides({
           contentLeft: toHostX(contentRect.left + parseFloat(cs.paddingLeft || "0")),
           contentRight: toHostX(contentRect.right - parseFloat(cs.paddingRight || "0")),
           hostRight: view.scrollDOM.clientWidth,
-          side: s.side,
           noteWidth: s.noteWidth,
           gap: s.gap,
+          isMobile: Platform.isMobile,
+          setting: s.side, overflow: s.overflow,
         });
-        const mode = decideMode(geo.freeSpace, s.noteWidth, s.gap, Platform.isMobile);
         const heights = column.measureHeights();
-        if (mode === "narrow") return { geo, mode, result: { placed: new Map(), collapsed: notes.map((n) => n.id) } };
+        const order = notes.map((n) => n.id);
+        if (plan.mode === "narrow") return { geos: {}, mode: "narrow", result: { placed: new Map(), collapsed: order, order } };
 
         const { from: vFrom, to: vTo } = view.viewport;
         const layoutNotes = notes.map((n) => {
@@ -139,34 +136,36 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           return { id: n.id, refTop: top, height: heights.get(n.id) ?? 0 };
         });
 
-        const colLeft = geo.left, colRight = geo.left + geo.width;
-        const obstacles: Band[] = [];
-        view.contentDOM.querySelectorAll<HTMLElement>(OBSTACLE_SELECTOR).forEach((o) => {
-          const r = o.getBoundingClientRect();
-          const left = toHostX(r.left), right = toHostX(r.right);
-          if (r.height > 0 && right > colLeft && left < colRight) obstacles.push({ top: toHostY(r.top), bottom: toHostY(r.bottom) });
-        });
+        const obstacles: Record<Side, Band[]> = { left: [], right: [] };
+        const blocks = Array.from(view.contentDOM.querySelectorAll<HTMLElement>(OBSTACLE_SELECTOR)).map((o) => o.getBoundingClientRect());
+        for (const side of plan.sides) {
+          const g = plan.geos[side]!;
+          for (const r of blocks) {
+            const left = toHostX(r.left), right = toHostX(r.right);
+            if (r.height > 0 && right > g.left && left < g.left + g.width) obstacles[side].push({ top: toHostY(r.top), bottom: toHostY(r.bottom) });
+          }
+        }
 
-        const result = layoutSidenotes({
+        const result = layoutColumns({
           columnHeight: toHostY(view.documentTop + view.contentHeight),
           notes: layoutNotes,
           obstacles,
           spacing: s.gap,
           maxDrift: s.maxDriftLines * view.defaultLineHeight,
-          priority: buildPriority(notes.map((n) => n.id), clicked, s.prioritizeCursor ? this.cursorNearest : null),
+          priority: buildPriority(order, clicked, s.prioritizeCursor ? this.cursorNearest : null),
+          sides: plan.sides,
+          alternate: s.side === "alternate",
         });
-        return { geo, mode, result };
+        return { geos: plan.geos, mode: plan.mode, result };
       }
 
       write(m: Measured | null): void {
         const column = this.column!;
         if (!m) {
-          column.setMode("narrow");
+          column.apply("narrow", {}, { placed: new Map(), collapsed: [], order: [] });
           return;
         }
-        column.setGeometry(m.geo);
-        column.setMode(m.mode);
-        column.apply(m.result);
+        column.apply(m.mode, m.geos, m.result);
 
         const st = this.view.state.field(field);
         const sameCollapsed = st.collapsed.size === m.result.collapsed.length && m.result.collapsed.every((id) => st.collapsed.has(id));
@@ -187,7 +186,6 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
 
       destroy(): void {
         window.clearTimeout(this.cursorTimer);
-        this.observer?.disconnect();
         this.unsubscribe();
         this.column?.destroy();
         this.component.unload();

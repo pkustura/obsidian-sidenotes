@@ -584,7 +584,7 @@ export interface ColumnsResult { placed: Map<string, { side: Side; top: number }
 export function layoutColumns(input: ColumnsInput): ColumnsResult;
 export function resultForSide(r: ColumnsResult, side: Side): LayoutResult; // ids not placed on `side` are listed as collapsed
 // settings.ts
-side: "right" | "left" | "both-overflow" | "both-alternate"
+side: "right" | "left" | "alternate"; overflow: boolean   // amended 2026-11-28 (user): overflow is a toggle for Right/Left
 ```
 
 The algorithm:
