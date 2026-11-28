@@ -2,7 +2,7 @@ import { StateEffect, StateField } from "@codemirror/state";
 import type { EditorState, Extension, Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import type { DecorationSet } from "@codemirror/view";
-import { editorLivePreviewField } from "obsidian";
+import { Component, MarkdownRenderer, editorInfoField, editorLivePreviewField } from "obsidian";
 import type SidenotesPlugin from "./main";
 import { parseSidenotes } from "./parse";
 import type { ParsedSidenote } from "./parse";
@@ -44,6 +44,43 @@ class RefWidget extends WidgetType {
   }
 }
 
+const inlineComponents = new WeakMap<HTMLElement, Component>();
+
+/** Narrow-mode (or unplaceable) note shown as a block below its reference's line. */
+class InlineNoteWidget extends WidgetType {
+  constructor(
+    readonly plugin: SidenotesPlugin,
+    readonly id: string,
+    readonly number: number,
+    readonly content: string,
+    readonly sourcePath: string,
+  ) {
+    super();
+  }
+  eq(other: InlineNoteWidget): boolean {
+    return other.id === this.id && other.number === this.number && other.content === this.content && other.sourcePath === this.sourcePath;
+  }
+  toDOM(): HTMLElement {
+    const div = document.createElement("div");
+    div.className = "sidenote-inline";
+    div.dataset.sidenoteId = this.id;
+    div.createSpan({ cls: "sidenote-number", text: String(this.number) });
+    const body = div.createDiv({ cls: "sidenote-content" });
+    const component = new Component();
+    component.load();
+    inlineComponents.set(div, component);
+    void MarkdownRenderer.render(this.plugin.app, this.content, body, this.sourcePath, component);
+    return div;
+  }
+  destroy(dom: HTMLElement): void {
+    inlineComponents.get(dom)?.unload();
+    inlineComponents.delete(dom);
+  }
+  ignoreEvent(): boolean {
+    return true; // clicks/links inside the box don't move the cursor
+  }
+}
+
 export let sidenoteField: StateField<SidenoteEditorState>;
 
 function makeField(plugin: SidenotesPlugin): StateField<SidenoteEditorState> {
@@ -65,7 +102,11 @@ function makeField(plugin: SidenotesPlugin): StateField<SidenoteEditorState> {
       }
       for (const e of tr.effects) {
         if (e.is(setCollapsed)) patch({ collapsed: new Set(e.value) });
-        else if (e.is(setMode)) patch({ mode: e.value });
+        else if (e.is(setMode)) {
+          // Widening closes inline notes: the margin shows them again.
+          if (e.value === "wide" && next.mode === "narrow") patch({ mode: e.value, expanded: new Set() });
+          else patch({ mode: e.value });
+        }
         else if (e.is(setClicked)) patch({ clicked: e.value });
         else if (e.is(toggleExpanded)) {
           const expanded = new Set(next.expanded);
@@ -78,9 +119,9 @@ function makeField(plugin: SidenotesPlugin): StateField<SidenoteEditorState> {
   });
 }
 
-function buildDecorations(state: EditorState, field: StateField<SidenoteEditorState>): DecorationSet {
+function buildDecorations(plugin: SidenotesPlugin, state: EditorState, field: StateField<SidenoteEditorState>): DecorationSet {
   if (!state.field(editorLivePreviewField, false)) return Decoration.none;
-  const { notes, collapsed, mode } = state.field(field);
+  const { notes, collapsed, mode, expanded } = state.field(field);
   const decos: Range<Decoration>[] = [];
   for (const r of hiddenRefRanges(notes, state.selection.ranges)) {
     const isCollapsed = mode === "narrow" || collapsed.has(r.id);
@@ -93,6 +134,13 @@ function buildDecorations(state: EditorState, field: StateField<SidenoteEditorSt
       pos = line.to + 1;
     }
   }
+  const sourcePath = state.field(editorInfoField, false)?.file?.path ?? "";
+  for (const n of notes) {
+    if (!expanded.has(n.id)) continue;
+    const line = state.doc.lineAt(n.refs[0].from);
+    const widget = new InlineNoteWidget(plugin, n.id, n.number, n.content, sourcePath);
+    decos.push(Decoration.widget({ widget, block: true, side: 1 }).range(line.to));
+  }
   return Decoration.set(decos, true);
 }
 
@@ -101,7 +149,7 @@ export function sidenotesEditorExtension(plugin: SidenotesPlugin): Extension {
   const field = sidenoteField;
   return [
     field,
-    EditorView.decorations.compute([field, "selection", editorLivePreviewField], (state) => buildDecorations(state, field)),
+    EditorView.decorations.compute([field, "selection", editorLivePreviewField], (state) => buildDecorations(plugin, state, field)),
     sidenoteLayoutPlugin(plugin, field),
   ];
 }

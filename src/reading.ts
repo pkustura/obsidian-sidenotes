@@ -1,4 +1,4 @@
-import { Component, MarkdownView, Platform, TFile } from "obsidian";
+import { Component, MarkdownRenderer, MarkdownView, Platform, TFile } from "obsidian";
 import type { MarkdownPostProcessorContext, WorkspaceLeaf } from "obsidian";
 import type SidenotesPlugin from "./main";
 import { parseSidenotes } from "./parse";
@@ -13,6 +13,9 @@ import { columnGeometry } from "./geometry";
 import { keyOfNote, sidenoteKeysForSection } from "./reading-keys";
 
 const OBSTACLE_SELECTOR = "table, img, pre, iframe, video, .internal-embed";
+const INLINE_ANCHOR = "p, li, td, th, blockquote, h1, h2, h3, h4, h5, h6";
+/** Anchors the inline box goes inside (appended) rather than after. */
+const INLINE_INSIDE = new Set(["LI", "TD", "TH"]);
 
 /** Tags each sidenote footnote link's <sup> with data-sidenote-key (see reading-keys). */
 function postProcess(plugin: SidenotesPlugin, el: HTMLElement, ctx: MarkdownPostProcessorContext): void {
@@ -39,6 +42,8 @@ class ReadingController {
   private byKey = new Map<string, ParsedSidenote>();
   private hiddenDefIds = new Set<string>();
   private clicked: string | null = null;
+  private expanded = new Set<string>();
+  private inlineEls = new Map<string, { el: HTMLElement; content: string; component: Component }>();
   private mode: Mode = "wide";
   private frame = 0;
   private observers: { disconnect(): void }[] = [];
@@ -159,6 +164,7 @@ class ReadingController {
     const collapsed = new Set(result.collapsed);
 
     // ---- write ----
+    if (this.mode === "narrow" && mode === "wide") this.expanded.clear();
     this.mode = mode;
     this.column.setGeometry({ left: geo.left, width: geo.width });
     this.column.setMode(mode);
@@ -176,6 +182,44 @@ class ReadingController {
       if (target) this.hiddenDefIds.add(target);
     });
     this.hideDefinitions(sizer);
+    this.syncInline(refs, refIds);
+  }
+
+  /** Keeps one div.sidenote-inline per expanded note next to its first rendered ref. */
+  private syncInline(refs: HTMLElement[], refIds: (string | null)[]): void {
+    for (const [id, entry] of this.inlineEls) {
+      const note = this.notes.find((n) => n.id === id);
+      if (this.expanded.has(id) && note && note.content === entry.content) continue;
+      entry.el.remove();
+      entry.component.unload();
+      this.inlineEls.delete(id);
+    }
+    for (const id of this.expanded) {
+      const i = refIds.indexOf(id);
+      const note = this.notes.find((n) => n.id === id);
+      if (i < 0 || !note) continue; // ref not rendered yet (lazy section)
+      const sup = refs[i];
+      const anchor = sup.closest<HTMLElement>(INLINE_ANCHOR) ?? sup.parentElement;
+      if (!anchor) continue;
+      let entry = this.inlineEls.get(id);
+      if (!entry) {
+        const el = createDiv({ cls: "sidenote-inline" });
+        el.dataset.sidenoteId = id;
+        el.createSpan({ cls: "sidenote-number", text: String(note.number) });
+        const body = el.createDiv({ cls: "sidenote-content" });
+        const component = new Component();
+        component.load();
+        void MarkdownRenderer.render(this.plugin.app, note.content, body, this.file.path, component);
+        entry = { el, content: note.content, component };
+        this.inlineEls.set(id, entry);
+      }
+      // Only move when misplaced: the sizer MutationObserver would loop otherwise.
+      if (INLINE_INSIDE.has(anchor.tagName)) {
+        if (anchor.lastElementChild !== entry.el) anchor.appendChild(entry.el);
+      } else if (anchor.nextElementSibling !== entry.el) {
+        anchor.after(entry.el);
+      }
+    }
   }
 
   private hideDefinitions(sizer: HTMLElement): void {
@@ -196,7 +240,13 @@ class ReadingController {
     if (!hit) return;
     e.preventDefault();
     e.stopPropagation();
-    if (this.mode === "wide" && hit.sup.hasClass("is-collapsed")) {
+    const collapsed = hit.sup.hasClass("is-collapsed");
+    // Inline expansion: narrow mode, an open inline note, or a note that stayed
+    // collapsed even after being clicked to the top of the priority.
+    if (this.mode === "narrow" || this.expanded.has(hit.id) || (this.clicked === hit.id && collapsed)) {
+      if (!this.expanded.delete(hit.id)) this.expanded.add(hit.id);
+      this.schedule();
+    } else if (collapsed) {
       this.clicked = hit.id;
       this.schedule();
     }
@@ -225,6 +275,11 @@ class ReadingController {
     this.host.removeEventListener("mouseover", this.onOver);
     this.host.removeEventListener("mouseout", this.onOut);
     this.unsubscribe();
+    for (const entry of this.inlineEls.values()) {
+      entry.el.remove();
+      entry.component.unload();
+    }
+    this.inlineEls.clear();
     this.column.destroy();
     this.component.unload();
     this.host.removeClass("sidenotes-host");

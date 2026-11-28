@@ -10,7 +10,7 @@ import type { Band, LayoutResult } from "./layout";
 import { decideMode } from "./mode";
 import type { Mode } from "./mode";
 import { buildPriority, nearestNoteId } from "./priority";
-import { refreshNotes, setClicked, setCollapsed, setMode } from "./editor";
+import { refreshNotes, setClicked, setCollapsed, setMode, toggleExpanded } from "./editor";
 import type { SidenoteEditorState } from "./editor";
 
 const OBSTACLE_SELECTOR = "table, img, pre, iframe, video, .internal-embed, .cm-embed-block";
@@ -190,11 +190,19 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
       eventHandlers: {
         mousedown(e: MouseEvent) {
           const sup = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("sup.sidenote-ref[data-sidenote-id]");
-          if (!sup || !sup.hasClass("is-collapsed")) return false;
+          if (!sup) return false;
+          const id = sup.dataset.sidenoteId!;
           const st = this.view.state.field(field);
-          if (st.mode !== "wide") return false; // narrow-mode expansion: Task 9
+          // Inline expansion: narrow mode, an open inline note, or a note that stayed
+          // collapsed even after being clicked to the top of the priority.
+          if (st.mode === "narrow" || st.expanded.has(id) || (st.clicked === id && st.collapsed.has(id))) {
+            e.preventDefault();
+            this.view.dispatch({ effects: toggleExpanded.of(id) });
+            return true;
+          }
+          if (!sup.hasClass("is-collapsed")) return false;
           e.preventDefault();
-          this.view.dispatch({ effects: setClicked.of(sup.dataset.sidenoteId!) });
+          this.view.dispatch({ effects: setClicked.of(id) });
           return true;
         },
         mouseover(e: MouseEvent) {
