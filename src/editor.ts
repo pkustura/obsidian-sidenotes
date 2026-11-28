@@ -2,7 +2,8 @@ import { StateEffect, StateField } from "@codemirror/state";
 import type { EditorState, Extension, Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import type { DecorationSet } from "@codemirror/view";
-import { Component, MarkdownRenderer, editorInfoField, editorLivePreviewField } from "obsidian";
+import { Component, editorInfoField, editorLivePreviewField } from "obsidian";
+import { renderNote } from "./render";
 import { openEditBox } from "./edit-box";
 import type { EditBox } from "./edit-box";
 import { editSessionTracker, startNoteEdit } from "./editor-edit";
@@ -100,7 +101,7 @@ class InlineNoteWidget extends WidgetType {
     st.component = new Component();
     st.component.load();
     st.body.empty();
-    void MarkdownRenderer.render(this.plugin.app, st.content, st.body, this.sourcePath, st.component);
+    void renderNote(this.plugin.app, st.content, st.body, this.sourcePath, st.component);
   }
   toDOM(view: EditorView): HTMLElement {
     const div = document.createElement("div");
@@ -158,10 +159,19 @@ class InlineNoteWidget extends WidgetType {
   }
 }
 
+const NO_NOTES: ParsedSidenote[] = [];
+
 export let sidenoteField: StateField<SidenoteEditorState>;
 
 function makeField(plugin: SidenotesPlugin): StateField<SidenoteEditorState> {
-  const parse = (state: EditorState) => parseSidenotes(state.doc.toString(), plugin.settings.marker);
+  const parse = (state: EditorState): ParsedSidenote[] => {
+    const src = state.doc.toString();
+    const m = plugin.settings.marker;
+    // Most files have no sidenotes: skip the parse, and keep the same empty array so
+    // nothing downstream sees a change.
+    if (!src.includes(`[^${m}`) && !src.includes(`^[${m}`)) return NO_NOTES;
+    return parseSidenotes(src, m);
+  };
   return StateField.define<SidenoteEditorState>({
     create: (state) => ({ notes: parse(state), collapsed: new Set(), expanded: new Set(), mode: "wide", clicked: null }),
     update(value, tr) {
@@ -204,7 +214,7 @@ function buildDecorations(plugin: SidenotesPlugin, state: EditorState, field: St
     const isCollapsed = mode === "narrow" || collapsed.has(r.id);
     decos.push(Decoration.replace({ widget: new RefWidget(r.id, r.number, isCollapsed) }).range(r.from, r.to));
   }
-  for (const r of definitionLabelRanges(notes, state.doc.toString(), state.selection.ranges)) {
+  for (const r of definitionLabelRanges(notes, (from, to) => state.doc.sliceString(from, to), state.selection.ranges)) {
     decos.push(Decoration.replace({ widget: new DefLabelWidget(r.number) }).range(r.from, r.to));
   }
   for (const d of definitionLineRanges(notes)) {

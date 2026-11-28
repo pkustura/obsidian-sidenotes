@@ -1,4 +1,5 @@
-import { Component, MarkdownRenderer } from "obsidian";
+import { Component } from "obsidian";
+import { renderNote } from "./render";
 import type SidenotesPlugin from "./main";
 import type { LayoutResult } from "./layout";
 import type { Mode } from "./mode";
@@ -115,7 +116,7 @@ export class MarginColumn {
     const child = this.component.addChild(new Component());
     entry.child = child;
     const tmp = createDiv();
-    await MarkdownRenderer.render(this.plugin.app, content, tmp, this.sourcePath, child);
+    await renderNote(this.plugin.app, content, tmp, this.sourcePath, child);
     if (token !== entry.token) return; // superseded or destroyed; child already removed
     entry.contentEl.replaceChildren(...Array.from(tmp.childNodes));
   }
