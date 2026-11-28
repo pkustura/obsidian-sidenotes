@@ -6,6 +6,7 @@ import type { SideSetting } from "./geometry";
 
 export interface SidenotesSettings {
   marker: string;
+  autoDefinitions: boolean;
   side: SideSetting;
   overflow: boolean;
   noteWidth: number;
@@ -18,6 +19,7 @@ export interface SidenotesSettings {
 
 export const DEFAULT_SETTINGS: SidenotesSettings = {
   marker: DEFAULT_MARKER,
+  autoDefinitions: true,
   side: "right",
   overflow: false,
   noteWidth: 240,
@@ -52,6 +54,16 @@ export class SidenotesSettingTab extends PluginSettingTab {
             return;
           }
           s.marker = v;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Create definitions automatically")
+      .setDesc("After you type a new [^~label] reference and move on, add an empty [^~label]: definition in order among the others. Click the margin note to write it.")
+      .addToggle((t) =>
+        t.setValue(s.autoDefinitions).onChange(async (v) => {
+          s.autoDefinitions = v;
           await this.plugin.saveSettings();
         }),
       );

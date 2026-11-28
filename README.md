@@ -27,6 +27,7 @@ Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** 
 | Setting | Default | |
 |---|---|---|
 | Sidenote marker | `~` | Characters after `[^` / `^[` that mark a sidenote |
+| Create definitions automatically | On | After typing a new `[^~label]` and moving on, add an empty definition in order among the others |
 | Margin side | Right | Right, Left, or Alternate (both margins, alternating in order) |
 | Overflow to the other side | Off | Right/Left: notes that don't fit try the opposite margin before collapsing |
 | Note width | 240 px | Width of the sidenote column |
