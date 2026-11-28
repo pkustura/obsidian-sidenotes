@@ -3,11 +3,14 @@ import type { EditorState, Extension, Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import type { DecorationSet } from "@codemirror/view";
 import { Component, MarkdownRenderer, editorInfoField, editorLivePreviewField } from "obsidian";
+import { openEditBox } from "./edit-box";
+import type { EditBox } from "./edit-box";
+import { initialEditText, noteEditCallbacks } from "./editor-edit";
 import type SidenotesPlugin from "./main";
 import { parseSidenotes } from "./parse";
 import type { ParsedSidenote } from "./parse";
 import type { Mode } from "./mode";
-import { definitionLineRanges, hiddenRefRanges } from "./editor-ranges";
+import { definitionLabelRanges, definitionLineRanges, hiddenRefRanges } from "./editor-ranges";
 import { sidenoteLayoutPlugin } from "./editor-layout";
 
 export interface SidenoteEditorState {
@@ -44,12 +47,41 @@ class RefWidget extends WidgetType {
   }
 }
 
-const inlineComponents = new WeakMap<HTMLElement, Component>();
+/** Shows a definition's `[^~label]:` prefix as the note's number (cursor reveals the raw label). */
+class DefLabelWidget extends WidgetType {
+  constructor(readonly number: number) {
+    super();
+  }
+  eq(other: DefLabelWidget): boolean {
+    return other.number === this.number;
+  }
+  toDOM(): HTMLElement {
+    return createSpan({ cls: "sidenote-def-label", text: String(this.number) });
+  }
+  ignoreEvent(): boolean {
+    return false; // a click places the cursor, which reveals the label
+  }
+}
 
-/** Narrow-mode (or unplaceable) note shown as a block below its reference's line. */
+interface InlineState {
+  id: string;
+  component: Component;
+  body: HTMLElement;
+  numberEl: HTMLElement;
+  /** Latest content, kept current while editing so the render after editing is fresh. */
+  content: string;
+  box: EditBox | null;
+}
+const inlineStates = new WeakMap<HTMLElement, InlineState>();
+
+/**
+ * Narrow-mode (or unplaceable) note shown as a block below its reference's line.
+ * Click its text to edit it in place, like a margin note.
+ */
 class InlineNoteWidget extends WidgetType {
   constructor(
     readonly plugin: SidenotesPlugin,
+    readonly field: StateField<SidenoteEditorState>,
     readonly id: string,
     readonly number: number,
     readonly content: string,
@@ -60,24 +92,56 @@ class InlineNoteWidget extends WidgetType {
   eq(other: InlineNoteWidget): boolean {
     return other.id === this.id && other.number === this.number && other.content === this.content && other.sourcePath === this.sourcePath;
   }
-  toDOM(): HTMLElement {
+  private render(st: InlineState): void {
+    st.component.unload();
+    st.component = new Component();
+    st.component.load();
+    st.body.empty();
+    void MarkdownRenderer.render(this.plugin.app, st.content, st.body, this.sourcePath, st.component);
+  }
+  toDOM(view: EditorView): HTMLElement {
     const div = document.createElement("div");
     div.className = "sidenote-inline";
     div.dataset.sidenoteId = this.id;
-    div.createSpan({ cls: "sidenote-number", text: String(this.number) });
+    const numberEl = div.createSpan({ cls: "sidenote-number", text: String(this.number) });
     const body = div.createDiv({ cls: "sidenote-content" });
-    const component = new Component();
-    component.load();
-    inlineComponents.set(div, component);
-    void MarkdownRenderer.render(this.plugin.app, this.content, body, this.sourcePath, component);
+    const st: InlineState = { id: this.id, component: new Component(), body, numberEl, content: this.content, box: null };
+    inlineStates.set(div, st);
+    this.render(st);
+    body.addEventListener("click", (e) => {
+      if (st.box || (e.target as HTMLElement).closest("a")) return; // links still work
+      const text = initialEditText(view, this.field, st.id);
+      if (text === null) return;
+      const end = () => {
+        st.box?.close();
+        st.box = null;
+        div.removeClass("is-editing");
+        this.render(st);
+      };
+      const callbacks = noteEditCallbacks(view, this.plugin, this.field, st.id, (t) => st.box?.setText(t), () => {});
+      div.addClass("is-editing");
+      st.box = openEditBox(body, text, callbacks, end);
+    });
     return div;
   }
+  /** Reuse the DOM for the same note, so typing (which changes content) keeps the box. */
+  updateDOM(dom: HTMLElement): boolean {
+    const st = inlineStates.get(dom);
+    if (!st || st.id !== this.id) return false;
+    st.numberEl.setText(String(this.number));
+    if (st.content === this.content) return true;
+    st.content = this.content;
+    if (!st.box) this.render(st);
+    return true;
+  }
   destroy(dom: HTMLElement): void {
-    inlineComponents.get(dom)?.unload();
-    inlineComponents.delete(dom);
+    const st = inlineStates.get(dom);
+    st?.box?.close();
+    st?.component.unload();
+    inlineStates.delete(dom);
   }
   ignoreEvent(): boolean {
-    return true; // clicks/links inside the box don't move the cursor
+    return true; // clicks and keys inside the box don't reach the editor
   }
 }
 
@@ -127,6 +191,9 @@ function buildDecorations(plugin: SidenotesPlugin, state: EditorState, field: St
     const isCollapsed = mode === "narrow" || collapsed.has(r.id);
     decos.push(Decoration.replace({ widget: new RefWidget(r.id, r.number, isCollapsed) }).range(r.from, r.to));
   }
+  for (const r of definitionLabelRanges(notes, state.doc.toString(), state.selection.ranges)) {
+    decos.push(Decoration.replace({ widget: new DefLabelWidget(r.number) }).range(r.from, r.to));
+  }
   for (const d of definitionLineRanges(notes)) {
     for (let pos = d.from; pos <= d.to; ) {
       const line = state.doc.lineAt(pos);
@@ -138,7 +205,7 @@ function buildDecorations(plugin: SidenotesPlugin, state: EditorState, field: St
   for (const n of notes) {
     if (!expanded.has(n.id)) continue;
     const line = state.doc.lineAt(n.refs[0].from);
-    const widget = new InlineNoteWidget(plugin, n.id, n.number, n.content, sourcePath);
+    const widget = new InlineNoteWidget(plugin, field, n.id, n.number, n.content, sourcePath);
     decos.push(Decoration.widget({ widget, block: true, side: 1 }).range(line.to));
   }
   return Decoration.set(decos, true);

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseSidenotes } from "../src/parse";
-import { definitionLineRanges, hiddenRefRanges } from "../src/editor-ranges";
+import { definitionLabelRanges, definitionLineRanges, hiddenRefRanges } from "../src/editor-ranges";
 
 const src = "Alpha[^~x] beta^[~inline] gamma[^~x].\n\n[^~x]: The note.\n";
 //           0    5    10        20   25    31   36
@@ -45,5 +45,25 @@ describe("definitionLineRanges", () => {
     const defs = definitionLineRanges(notes);
     expect(defs).toHaveLength(1);
     expect(src.slice(defs[0].from, defs[0].to)).toBe("[^~x]: The note.");
+  });
+});
+
+describe("definitionLabelRanges", () => {
+  const s2 = "A[^~x] b.\n\n  [^~x]: The note.\n";
+  const n2 = parseSidenotes(s2);
+  const label = { from: s2.indexOf("[^~x]:"), to: s2.indexOf("[^~x]:") + "[^~x]:".length };
+
+  it("covers the [^~label]: prefix, not the indent or the text", () => {
+    expect(definitionLabelRanges(n2, s2, caret(0))).toEqual([{ ...label, id: "1", number: 1 }]);
+    expect(s2.slice(label.from, label.to)).toBe("[^~x]:");
+  });
+
+  it("is revealed when the selection touches it", () => {
+    expect(definitionLabelRanges(n2, s2, caret(label.to))).toEqual([]);
+    expect(definitionLabelRanges(n2, s2, caret(label.to + 2))).toHaveLength(1);
+  });
+
+  it("skips inline notes", () => {
+    expect(definitionLabelRanges(parseSidenotes("a^[~x]\n"), "a^[~x]\n", caret(0))).toEqual([]);
   });
 });

@@ -89,3 +89,31 @@
   padding-left: var(--sidenotes-reserve);
   padding-right: var(--sidenotes-reserve);
 }
+
+/* Editing a margin note in Live Preview (click to edit). */
+.cm-scroller .sidenote { cursor: text; }
+.sidenote.is-editing .sidenote-content { display: block; }
+.sidenote-editor {
+  display: block;
+  width: 100%;
+  min-height: 2em;
+  margin: 0.2em 0 0;
+  padding: var(--size-2-1) var(--size-2-2);
+  font: inherit;
+  line-height: inherit;
+  color: var(--text-normal);
+  background: var(--background-primary-alt);
+  border: 1px solid var(--background-modifier-border-focus);
+  border-radius: var(--radius-s);
+  resize: none;
+  overflow: hidden;
+}
+
+/* Definition lines in Live Preview: the [^~label]: prefix shows as the note number. */
+.sidenote-def-label {
+  font-weight: var(--font-semibold);
+  margin-right: 0.4em;
+  cursor: text;
+}
+.sidenote-inline .sidenote-content { cursor: text; }
+.sidenote-inline.is-editing .sidenote-content { display: block; }

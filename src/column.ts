@@ -2,8 +2,14 @@ import { Component, MarkdownRenderer } from "obsidian";
 import type SidenotesPlugin from "./main";
 import type { LayoutResult } from "./layout";
 import type { Mode } from "./mode";
+import { openEditBox } from "./edit-box";
+import type { EditBox, EditCallbacks } from "./edit-box";
 
 export interface ColumnNote { id: string; number: number; content: string }
+
+export type { EditCallbacks } from "./edit-box";
+
+interface Editing { id: string; box: EditBox; callbacks: EditCallbacks }
 
 interface Entry {
   el: HTMLElement;
@@ -27,6 +33,7 @@ export class MarginColumn {
 
   private entries = new Map<string, Entry>();
   private geometry: { left: number; width: number } | null = null;
+  private editing: Editing | null = null;
   private unsubscribe: () => void;
   private resizeObserver = new ResizeObserver(() => this.onResize?.());
 
@@ -75,27 +82,31 @@ export class MarginColumn {
 
   setNotes(notes: ColumnNote[]): void {
     const keep = new Set(notes.map((n) => n.id));
+    if (this.editing && !keep.has(this.editing.id)) this.endEdit();
     for (const [id, entry] of this.entries) {
       if (keep.has(id)) continue;
       this.dispose(entry);
       entry.el.remove();
       this.entries.delete(id);
     }
-    for (const note of notes) {
+    notes.forEach((note, i) => {
       let entry = this.entries.get(note.id);
       if (!entry) {
         entry = this.createEntry(note.id);
         this.entries.set(note.id, entry);
       }
-      // Re-appending keeps DOM order equal to the given order.
-      this.el.appendChild(entry.el);
+      // Keep DOM order equal to the given order, moving only misplaced notes:
+      // moving an element blurs a focused text box inside it (margin editing).
+      const at = this.el.children[i] ?? null;
+      if (at !== entry.el) this.el.insertBefore(entry.el, at);
       entry.numberEl.setText(String(note.number));
-      if (entry.content !== note.content) {
+      // The note being edited shows its text box, not a render.
+      if (this.editing?.id !== note.id && entry.content !== note.content) {
         entry.content = note.content;
         entry.lastHeight = 0;
         void this.render(entry, note.content);
       }
-    }
+    });
   }
 
   private async render(entry: Entry, content: string): Promise<void> {
@@ -137,6 +148,47 @@ export class MarginColumn {
     entry.cleanup();
   }
 
+  get editingId(): string | null {
+    return this.editing?.id ?? null;
+  }
+
+  /** Replace a note's rendered content with a focused, auto-growing text box. */
+  beginEdit(id: string, text: string, callbacks: EditCallbacks): void {
+    this.endEdit();
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    entry.token++; // drop any render in flight
+    entry.el.addClass("is-editing");
+    const box = openEditBox(entry.contentEl, text, callbacks, () => this.endEdit());
+    this.editing = { id, box, callbacks };
+  }
+
+  /** Update the box after an outside change (e.g. undo). */
+  setEditText(text: string): void {
+    this.editing?.box.setText(text);
+  }
+
+  endEdit(): void {
+    const ed = this.dropEdit();
+    ed?.callbacks.onEnd();
+  }
+
+  /** Leave edit mode without notifying; the next setNotes renders the note again. */
+  private dropEdit(): Editing | null {
+    const ed = this.editing;
+    if (!ed) return null;
+    this.editing = null;
+    ed.box.close();
+    const entry = this.entries.get(ed.id);
+    if (entry) {
+      entry.el.removeClass("is-editing");
+      entry.contentEl.empty();
+      entry.content = null;
+      entry.lastHeight = 0;
+    }
+    return ed;
+  }
+
   /** Read phase: heights (last non-zero value when hidden), cut-off state. Writes nothing. */
   measureHeights(): Map<string, number> {
     const heights = new Map<string, number>();
@@ -175,6 +227,7 @@ export class MarginColumn {
   }
 
   destroy(): void {
+    this.dropEdit();
     this.unsubscribe();
     this.resizeObserver.disconnect();
     for (const entry of this.entries.values()) this.dispose(entry);

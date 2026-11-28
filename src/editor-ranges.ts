@@ -19,3 +19,19 @@ export function hiddenRefRanges(notes: ParsedSidenote[], selection: readonly Sou
 export function definitionLineRanges(notes: ParsedSidenote[]): SourceRange[] {
   return notes.filter((n) => n.def).map((n) => ({ from: n.def!.from, to: n.def!.to }));
 }
+
+const DEF_LABEL = /^ {0,3}(\[\^[^\]\s]+\]:)/;
+
+/** The `[^~label]:` prefix of each definition, to show as the note's number; skipped where the selection touches it. */
+export function definitionLabelRanges(notes: ParsedSidenote[], src: string, selection: readonly SourceRange[]): RefRange[] {
+  const out: RefRange[] = [];
+  for (const n of notes) {
+    if (!n.def) continue;
+    const m = DEF_LABEL.exec(src.slice(n.def.from, n.def.to));
+    if (!m) continue;
+    const from = n.def.from + m[0].length - m[1].length;
+    const r = { from, to: from + m[1].length };
+    if (!selection.some((s) => touches(r, s))) out.push({ ...r, id: n.id, number: n.number });
+  }
+  return out;
+}

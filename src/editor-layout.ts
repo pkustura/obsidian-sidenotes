@@ -9,6 +9,7 @@ import { layoutColumns } from "./layout";
 import type { Band, ColumnsResult, Side } from "./layout";
 import type { Mode } from "./mode";
 import { buildPriority, nearestNoteId } from "./priority";
+import { initialEditText, noteEditCallbacks } from "./editor-edit";
 import { refreshNotes, setClicked, setCollapsed, setMode, toggleExpanded } from "./editor";
 import type { SidenoteEditorState } from "./editor";
 
@@ -42,6 +43,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           this.column.onNoteHover = (id) => this.highlight(id);
           // Re-measure when a note's size changes (async render, shown after hidden).
           this.column.onResize = () => this.schedule();
+          this.column.onNoteClick = (id, side) => this.beginEdit(id, side);
           this.syncNotes();
         }
         this.unsubscribe = plugin.onSettingsChange(() => this.onSettings());
@@ -79,6 +81,25 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           window.clearTimeout(this.cursorTimer);
           this.cursorTimer = window.setTimeout(() => this.updateCursorNearest(), CURSOR_DEBOUNCE_MS);
         }
+      }
+
+      /** Click on a margin note: edit its text in place, writing each change to the source. */
+      beginEdit(id: string, side: Side): void {
+        const column = this.column;
+        if (!column || column.editingId === id) return;
+        if (!this.view.state.field(editorLivePreviewField, false)) return;
+        const text = initialEditText(this.view, field, id);
+        if (text === null) return;
+        const callbacks = noteEditCallbacks(this.view, plugin, field, id, (t) => column.setEditText(t), () => {
+          // Leave the blur/keydown handler before re-rendering.
+          queueMicrotask(() => {
+            this.lastNotes = null;
+            this.syncNotes();
+            this.schedule();
+          });
+        });
+        column.beginEdit(side, id, text, callbacks);
+        this.schedule();
       }
 
       updateCursorNearest(): void {
@@ -152,7 +173,11 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           obstacles,
           spacing: s.gap,
           maxDrift: s.maxDriftLines * view.defaultLineHeight,
-          priority: buildPriority(order, clicked, s.prioritizeCursor ? this.cursorNearest : null),
+          // The note being edited stays put: it goes first.
+          priority: [
+            ...(column.editingId ? [column.editingId] : []),
+            ...buildPriority(order, clicked, s.prioritizeCursor ? this.cursorNearest : null),
+          ],
           sides: plan.sides,
           alternate: s.side === "alternate",
         });

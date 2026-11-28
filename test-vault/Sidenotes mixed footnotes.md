@@ -1,6 +1,6 @@
 # Sidenotes mixed footnotes
 
-Regular footnotes and sidenotes share a document, and each should keep its own numbering. This sentence has a regular footnote.[^1] The next has a sidenote.[^~a] After that comes an inline regular footnote^[This one is a plain inline footnote.] followed by an inline sidenote^[~This one goes in the margin.] in the same paragraph.
+Regular footnotes and sidenotes share a document, and each should keep its own numbering. This sentence has a regular footnote.[^1] The next has a sidenote.[^~a] After that comes an inline regular footnote^[This one is a plain inline footnote.] followed by an inline sidenote^[~This one goes in the margin.  \] \] \] \] \]] in the same paragraph.
 
 The same sidenote can be referenced twice, as here[^~a] where we point back at the first one. Another regular footnote follows.[^2] Then a reference with no definition, which should render as plain text rather than a note: [^~missing].
 

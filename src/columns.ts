@@ -1,7 +1,7 @@
 import type { Component } from "obsidian";
 import type SidenotesPlugin from "./main";
 import { MarginColumn } from "./column";
-import type { ColumnNote } from "./column";
+import type { ColumnNote, EditCallbacks } from "./column";
 import { allowedSides } from "./geometry";
 import type { ColumnsResult, Side } from "./layout";
 import { resultForSide } from "./layout";
@@ -14,6 +14,7 @@ import type { Mode } from "./mode";
 export class MarginColumns {
   onNoteHover: ((id: string | null) => void) | null = null;
   onResize: (() => void) | null = null;
+  onNoteClick: ((id: string, side: Side) => void) | null = null;
 
   private cols = new Map<Side, MarginColumn>();
   private notes: ColumnNote[] = [];
@@ -41,6 +42,7 @@ export class MarginColumns {
       col.el.addClass(`is-${side}`);
       col.onNoteHover = (id) => this.onNoteHover?.(id);
       col.onResize = () => this.onResize?.();
+      col.onNoteClick = (id) => this.onNoteClick?.(id, side);
       col.setNotes(this.notes);
       this.cols.set(side, col);
     }
@@ -78,6 +80,24 @@ export class MarginColumns {
       if (geo) col.setGeometry(geo);
       col.apply(resultForSide(result, side));
     }
+  }
+
+  get editingId(): string | null {
+    for (const col of this.cols.values()) if (col.editingId) return col.editingId;
+    return null;
+  }
+
+  beginEdit(side: Side, id: string, text: string, callbacks: EditCallbacks): void {
+    for (const [s, col] of this.cols) if (s !== side) col.endEdit();
+    this.cols.get(side)?.beginEdit(id, text, callbacks);
+  }
+
+  setEditText(text: string): void {
+    for (const col of this.cols.values()) col.setEditText(text);
+  }
+
+  endEdit(): void {
+    for (const col of this.cols.values()) col.endEdit();
   }
 
   setHighlighted(id: string | null): void {
