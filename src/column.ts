@@ -125,7 +125,10 @@ export class MarginColumn {
     el.style.maxHeight = `${this.plugin.settings.maxNoteHeightPct}vh`;
     const numberEl = el.createSpan({ cls: "sidenote-number" });
     const contentEl = el.createDiv({ cls: "sidenote-content" });
-    const onClick = () => this.onNoteClick?.(id);
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as HTMLElement | null)?.closest("a")) return; // links still work
+      this.onNoteClick?.(id);
+    };
     const onEnter = () => this.onNoteHover?.(id);
     const onLeave = () => this.onNoteHover?.(null);
     el.addEventListener("click", onClick);

@@ -80,6 +80,9 @@ class ReadingController {
   async reload(): Promise<void> {
     const text = await this.plugin.app.vault.cachedRead(this.file);
     this.notes = parseSidenotes(text, this.plugin.settings.marker);
+    // Footnote li ids are ordinal: after an edit or a marker change a remembered id may now
+    // belong to a regular footnote. Forget them; layout re-collects ids for rendered refs.
+    this.hiddenDefIds.clear();
     this.byKey = new Map();
     for (const n of this.notes) if (!this.byKey.has(keyOfNote(n))) this.byKey.set(keyOfNote(n), n);
     if (this.clicked && !this.notes.some((n) => n.id === this.clicked)) this.clicked = null;

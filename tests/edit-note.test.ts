@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseSidenotes } from "../src/parse";
-import { contentToSource, minimalChange, noteContentRange, noteEdit, noteText } from "../src/edit-note";
+import { contentToSource, minimalChange, noteContentRange, noteEdit, noteText, findEditedNote } from "../src/edit-note";
 
 const apply = (src: string, r: { from: number; to: number }, insert: string) => src.slice(0, r.from) + insert + src.slice(r.to);
 
@@ -109,5 +109,25 @@ describe("inline bracket escaping", () => {
   it("noteText leaves ref notes alone", () => {
     const s = "T[^~x]\n\n[^~x]: a \\] b\n";
     expect(noteText(parseSidenotes(s)[0])).toBe("a \\] b");
+  });
+});
+
+describe("findEditedNote", () => {
+  it("follows a ref note by label when an earlier note is removed (ids shift)", () => {
+    const before = "A[^~a] B[^~b] C[^~c]\n\n[^~a]: aa\n[^~b]: bb\n[^~c]: cc\n";
+    const b = parseSidenotes(before).find((n) => n.label === "b")!;
+    expect(b.id).toBe("2");
+    const after = parseSidenotes(before.replace("A[^~a] ", "A "));
+    const found = findEditedNote(after, "ref", "b", null)!;
+    expect(found.content).toBe("bb");
+    expect(found.id).toBe("1");
+    expect(after.find((n) => n.id === "2")!.label).toBe("c"); // what a positional id would have hit
+  });
+  it("follows an inline note by position and returns null when it is gone", () => {
+    const src = "x^[~one] y^[~two]\n";
+    const pos = src.indexOf("^[~two]");
+    expect(findEditedNote(parseSidenotes(src), "inline", null, pos)!.content).toBe("two");
+    expect(findEditedNote(parseSidenotes(src), "inline", null, null)).toBeNull();
+    expect(findEditedNote(parseSidenotes("x^[~one]\n"), "ref", "zz", null)).toBeNull();
   });
 });

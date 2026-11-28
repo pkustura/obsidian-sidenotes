@@ -5,7 +5,7 @@ import type { DecorationSet } from "@codemirror/view";
 import { Component, MarkdownRenderer, editorInfoField, editorLivePreviewField } from "obsidian";
 import { openEditBox } from "./edit-box";
 import type { EditBox } from "./edit-box";
-import { initialEditText, noteEditCallbacks } from "./editor-edit";
+import { editSessionTracker, startNoteEdit } from "./editor-edit";
 import type SidenotesPlugin from "./main";
 import { parseSidenotes } from "./parse";
 import type { ParsedSidenote } from "./parse";
@@ -71,6 +71,8 @@ interface InlineState {
   /** Latest content, kept current while editing so the render after editing is fresh. */
   content: string;
   box: EditBox | null;
+  /** Releases the edit session's change tracking (called on end and on destroy). */
+  release: (() => void) | null;
 }
 const inlineStates = new WeakMap<HTMLElement, InlineState>();
 
@@ -105,22 +107,27 @@ class InlineNoteWidget extends WidgetType {
     div.dataset.sidenoteId = this.id;
     const numberEl = div.createSpan({ cls: "sidenote-number", text: String(this.number) });
     const body = div.createDiv({ cls: "sidenote-content" });
-    const st: InlineState = { id: this.id, component: new Component(), body, numberEl, content: this.content, box: null };
+    const st: InlineState = { id: this.id, component: new Component(), body, numberEl, content: this.content, box: null, release: null };
     inlineStates.set(div, st);
     this.render(st);
     body.addEventListener("click", (e) => {
       if (st.box || (e.target as HTMLElement).closest("a")) return; // links still work
-      const text = initialEditText(view, this.field, st.id);
-      if (text === null) return;
+      const note = view.state.field(this.field).notes.find((n) => n.id === st.id);
+      if (!note) return;
+      let session: ReturnType<typeof startNoteEdit> | null = null;
       const end = () => {
-        st.box?.close();
+        if (!st.box) return;
+        st.box.close();
         st.box = null;
         div.removeClass("is-editing");
         this.render(st);
+        st.release?.();
+        st.release = null;
       };
-      const callbacks = noteEditCallbacks(view, this.plugin, this.field, st.id, (t) => st.box?.setText(t), () => {});
+      session = startNoteEdit(view, this.plugin, this.field, note, (t) => st.box?.setText(t), end, () => {});
       div.addClass("is-editing");
-      st.box = openEditBox(body, text, callbacks, end);
+      st.box = openEditBox(body, session.text, session.callbacks, end);
+      st.release = () => session?.callbacks.onEnd();
     });
     return div;
   }
@@ -136,7 +143,12 @@ class InlineNoteWidget extends WidgetType {
   }
   destroy(dom: HTMLElement): void {
     const st = inlineStates.get(dom);
-    st?.box?.close();
+    if (st?.box) {
+      // Release the session without re-rendering a DOM that is going away.
+      st.box.close();
+      st.box = null;
+    }
+    st?.release?.();
     st?.component.unload();
     inlineStates.delete(dom);
   }
@@ -218,5 +230,6 @@ export function sidenotesEditorExtension(plugin: SidenotesPlugin): Extension {
     field,
     EditorView.decorations.compute([field, "selection", editorLivePreviewField], (state) => buildDecorations(plugin, state, field)),
     sidenoteLayoutPlugin(plugin, field),
+    editSessionTracker,
   ];
 }

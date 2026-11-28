@@ -188,6 +188,10 @@ export interface ColumnsInput {
   obstacles: Record<Side, Band[]>;
   /** Alternate sides in document order instead of overflowing from the main side. */
   alternate: boolean;
+  /** A note held in place (being edited): kept at this side and top; others route around it. */
+  pinned?: { id: string; side: Side; top: number } | null;
+  /** Internal: document order used for alternating, so removing the pinned note shifts nobody. */
+  alternateOrder?: string[];
 }
 export interface ColumnsResult {
   placed: Map<string, { side: Side; top: number }>;
@@ -203,6 +207,22 @@ export interface ColumnsResult {
  * its own (which keep priority). The first side to place a note keeps it.
  */
 export function layoutColumns(input: ColumnsInput): ColumnsResult {
+  const pin = input.pinned;
+  const pinnedNote = pin && input.sides.includes(pin.side) ? input.notes.find((n) => n.id === pin.id) : undefined;
+  if (pin && pinnedNote) {
+    // Lay out the others with the pinned note as an obstacle on its side, then add it back.
+    const band = { top: pin.top, bottom: pin.top + pinnedNote.height };
+    const rest = layoutColumns({
+      ...input,
+      pinned: null,
+      alternateOrder: input.notes.map((n) => n.id),
+      notes: input.notes.filter((n) => n !== pinnedNote),
+      obstacles: { ...input.obstacles, [pin.side]: [...input.obstacles[pin.side], band] },
+    });
+    rest.placed.set(pin.id, { side: pin.side, top: pin.top });
+    const order = input.notes.map((n) => n.id);
+    return { placed: rest.placed, collapsed: order.filter((id) => !rest.placed.has(id)), order };
+  }
   const { notes, sides, priority, alternate } = input;
   const order = notes.map((n) => n.id);
   const run = (side: Side, colNotes: LayoutNote[], extra: string[]) => {
@@ -218,7 +238,8 @@ export function layoutColumns(input: ColumnsInput): ColumnsResult {
   };
 
   const own = new Map<Side, LayoutNote[]>(sides.map((s) => [s, []]));
-  notes.forEach((n, i) => own.get(alternate ? sides[i % sides.length] : sides[0])!.push(n));
+  const altIndex = new Map((input.alternateOrder ?? order).map((id, i) => [id, i]));
+  for (const n of notes) own.get(alternate ? sides[altIndex.get(n.id)! % sides.length] : sides[0])!.push(n);
 
   const first = new Map(sides.map((s) => [s, run(s, own.get(s)!, [])]));
   const final = new Map(first);

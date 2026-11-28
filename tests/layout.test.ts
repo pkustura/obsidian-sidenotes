@@ -220,3 +220,38 @@ describe("layoutColumns", () => {
     expect(left.collapsed).toEqual(["1", "2"]);
   });
 });
+
+describe("layoutColumns pinned note (editing)", () => {
+  const base = { columnHeight: 1000, spacing: 10, maxDrift: 40, obstacles: { left: [], right: [] } };
+
+  it("keeps the pinned note's side and top while it grows; others avoid it", () => {
+    const notes = [
+      { id: "1", refTop: 100, height: 120 },
+      { id: "2", refTop: 160, height: 40 },
+    ];
+    const r = layoutColumns({ ...base, notes, priority: ["1", "2"], sides: ["right"], alternate: false, pinned: { id: "1", side: "right", top: 100 } });
+    expect(r.placed.get("1")).toEqual({ side: "right", top: 100 });
+    if (r.placed.has("2")) expect(r.placed.get("2")!.top).toBeGreaterThanOrEqual(100 + 120 + 10);
+  });
+
+  it("does not move a pinned note to the other margin", () => {
+    const notes = [
+      { id: "1", refTop: 100, height: 80 },
+      { id: "2", refTop: 110, height: 80 },
+    ];
+    const pinned = { id: "2", side: "left" as const, top: 110 };
+    const r = layoutColumns({ ...base, notes, priority: ["2", "1"], sides: ["right", "left"], alternate: false, pinned });
+    expect(r.placed.get("2")).toEqual({ side: "left", top: 110 });
+    expect(r.placed.get("1")?.side).toBe("right");
+  });
+});
+
+describe("layoutColumns pinned note in alternate mode", () => {
+  it("keeps every other note on its alternate side", () => {
+    const notes = [1, 2, 3, 4].map((i) => ({ id: String(i), refTop: i * 300, height: 40 }));
+    const base = { columnHeight: 2000, spacing: 10, maxDrift: 40, obstacles: { left: [], right: [] }, notes, priority: ["1", "2", "3", "4"], sides: ["right", "left"] as ("right" | "left")[], alternate: true };
+    const free = layoutColumns(base);
+    const pinned = layoutColumns({ ...base, pinned: { id: "2", side: "left", top: 600 } });
+    for (const id of ["1", "3", "4"]) expect(pinned.placed.get(id)?.side).toBe(free.placed.get(id)?.side);
+  });
+});

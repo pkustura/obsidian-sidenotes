@@ -9,7 +9,8 @@ import { layoutColumns } from "./layout";
 import type { Band, ColumnsResult, Side } from "./layout";
 import type { Mode } from "./mode";
 import { buildPriority, nearestNoteId } from "./priority";
-import { initialEditText, noteEditCallbacks } from "./editor-edit";
+import { startNoteEdit } from "./editor-edit";
+import type { NoteEditSession } from "./editor-edit";
 import { refreshNotes, setClicked, setCollapsed, setMode, toggleExpanded } from "./editor";
 import type { SidenoteEditorState } from "./editor";
 
@@ -33,6 +34,10 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
       unsubscribe: () => void;
       marker = plugin.settings.marker;
       lastNotes: unknown = null;
+      /** Last layout written, to pin a note where it is when editing starts. */
+      lastResult: ColumnsResult | null = null;
+      session: NoteEditSession | null = null;
+      pin: { id: string; side: Side; top: number } | null = null;
 
       constructor(readonly view: EditorView) {
         this.component.load();
@@ -70,6 +75,11 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
       }
 
       update(u: ViewUpdate): void {
+        if (u.docChanged && this.session && this.column?.editingId) {
+          const note = this.session.resolve();
+          // Gone, or renumbered so the column's entry now shows another note: stop editing.
+          if (!note || note.id !== this.column.editingId) queueMicrotask(() => this.column?.endEdit());
+        }
         // Obsidian reuses the editor across files; follow the file for link resolution.
         const file = u.state.field(editorInfoField, false)?.file;
         if (file && this.column?.setSourcePath(file.path)) this.lastNotes = null;
@@ -88,17 +98,28 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
         const column = this.column;
         if (!column || column.editingId === id) return;
         if (!this.view.state.field(editorLivePreviewField, false)) return;
-        const text = initialEditText(this.view, field, id);
-        if (text === null) return;
-        const callbacks = noteEditCallbacks(this.view, plugin, field, id, (t) => column.setEditText(t), () => {
-          // Leave the blur/keydown handler before re-rendering.
-          queueMicrotask(() => {
-            this.lastNotes = null;
-            this.syncNotes();
-            this.schedule();
-          });
-        });
-        column.beginEdit(side, id, text, callbacks);
+        const note = this.view.state.field(field).notes.find((n) => n.id === id);
+        if (!note) return;
+        const placed = this.lastResult?.placed.get(id);
+        const session = startNoteEdit(
+          this.view, plugin, field, note,
+          (t) => column.setEditText(t),
+          () => column.endEdit(),
+          () => {
+            this.session = null;
+            this.pin = null;
+            // Leave the blur/keydown handler before re-rendering.
+            queueMicrotask(() => {
+              this.lastNotes = null;
+              this.syncNotes();
+              this.schedule();
+            });
+          },
+        );
+        this.session = session;
+        // Hold the note where it is (side and top) while it's edited.
+        this.pin = placed && placed.side === side ? { id, side, top: placed.top } : null;
+        column.beginEdit(side, id, session.text, session.callbacks);
         this.schedule();
       }
 
@@ -173,11 +194,9 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           obstacles,
           spacing: s.gap,
           maxDrift: s.maxDriftLines * view.defaultLineHeight,
-          // The note being edited stays put: it goes first.
-          priority: [
-            ...(column.editingId ? [column.editingId] : []),
-            ...buildPriority(order, clicked, s.prioritizeCursor ? this.cursorNearest : null),
-          ],
+          priority: buildPriority(order, clicked, s.prioritizeCursor ? this.cursorNearest : null),
+          // The note being edited stays where it was (side and top).
+          pinned: this.pin && column.editingId === this.pin.id ? this.pin : null,
           sides: plan.sides,
           alternate: s.side === "alternate",
         });
@@ -191,6 +210,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           return;
         }
         column.apply(m.mode, m.geos, m.result);
+        this.lastResult = m.result;
 
         const st = this.view.state.field(field);
         const sameCollapsed = st.collapsed.size === m.result.collapsed.length && m.result.collapsed.every((id) => st.collapsed.has(id));

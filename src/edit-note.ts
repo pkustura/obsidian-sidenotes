@@ -76,3 +76,9 @@ export function noteEdit(note: ParsedSidenote, src: string, marker: string, text
   const change = minimalChange(src.slice(range.from, range.to), insert);
   return change && { from: range.from + change.from, to: range.from + change.to, insert: change.insert };
 }
+
+/** Find an edited note by stable identity: a ref note by label, an inline note by its (mapped) position. */
+export function findEditedNote(notes: ParsedSidenote[], kind: "ref" | "inline", label: string | null, pos: number | null): ParsedSidenote | null {
+  if (kind === "ref") return notes.find((n) => n.kind === "ref" && n.label === label) ?? null;
+  return pos === null ? null : (notes.find((n) => n.kind === "inline" && n.refs[0].from === pos) ?? null);
+}

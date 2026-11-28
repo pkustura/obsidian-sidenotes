@@ -20,6 +20,7 @@ Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** 
 - When the margin is crowded, notes that would drift too far from their reference collapse: the reference number gets a dotted underline. Click it to bring that note into the margin. If it still can't fit, a second click opens it inline.
 - In Live Preview, the note nearest the cursor gets priority (optional).
 - When the window is too narrow for the margin, every reference becomes clickable and opens its note in a box below the line.
+- **Editing in Live Preview:** click a margin note (or an opened box below a line) to edit its text in place. Every keystroke is written straight to the note's source, so Cmd+Z works as usual; Escape or clicking away ends editing. The note stays put while you edit. Definition lines show the note's number; put the cursor on it to see the raw `[^~label]:`.
 
 ## Settings
 
