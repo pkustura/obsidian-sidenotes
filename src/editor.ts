@@ -8,6 +8,7 @@ import { parseSidenotes } from "./parse";
 import type { ParsedSidenote } from "./parse";
 import type { Mode } from "./mode";
 import { definitionLineRanges, hiddenRefRanges } from "./editor-ranges";
+import { sidenoteLayoutPlugin } from "./editor-layout";
 
 export interface SidenoteEditorState {
   notes: ParsedSidenote[];
@@ -101,5 +102,6 @@ export function sidenotesEditorExtension(plugin: SidenotesPlugin): Extension {
   return [
     field,
     EditorView.decorations.compute([field, "selection", editorLivePreviewField], (state) => buildDecorations(state, field)),
+    sidenoteLayoutPlugin(plugin, field),
   ];
 }

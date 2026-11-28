@@ -59,7 +59,10 @@ class ReadingController {
     else mo.observe(host, { childList: true, subtree: true });
     const ro = new ResizeObserver(() => this.schedule());
     ro.observe(host);
-    this.observers.push(mo, ro);
+    // Re-measure when an async note render changes heights.
+    const co = new MutationObserver(() => this.schedule());
+    co.observe(this.column.el, { childList: true, subtree: true });
+    this.observers.push(mo, ro, co);
 
     host.addEventListener("click", this.onClick, true);
     host.addEventListener("mouseover", this.onOver);
