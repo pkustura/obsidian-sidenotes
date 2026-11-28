@@ -60,7 +60,7 @@ export class MarginColumn {
   private applySettings(): void {
     const { maxNoteHeightPct } = this.plugin.settings;
     for (const entry of this.entries.values()) {
-      entry.el.style.maxHeight = `${maxNoteHeightPct}vh`;
+      entry.el.setCssStyles({ maxHeight: `${maxNoteHeightPct}vh` });
       entry.lastHeight = 0;
     }
   }
@@ -123,7 +123,7 @@ export class MarginColumn {
 
   private createEntry(id: string): Entry {
     const el = this.el.createDiv({ cls: "sidenote" });
-    el.style.maxHeight = `${this.plugin.settings.maxNoteHeightPct}vh`;
+    el.setCssStyles({ maxHeight: `${this.plugin.settings.maxNoteHeightPct}vh` });
     const numberEl = el.createSpan({ cls: "sidenote-number" });
     const contentEl = el.createDiv({ cls: "sidenote-content" });
     const onClick = (e: MouseEvent) => {
@@ -210,13 +210,12 @@ export class MarginColumn {
   /** Write phase: positions and classes only. */
   apply(result: LayoutResult): void {
     if (this.geometry) {
-      this.el.style.left = `${this.geometry.left}px`;
-      this.el.style.width = `${this.geometry.width}px`;
+      this.el.setCssStyles({ left: `${this.geometry.left}px`, width: `${this.geometry.width}px` });
     }
     const collapsed = new Set(result.collapsed);
     for (const [id, { el, cutOff }] of this.entries) {
       const top = result.placed.get(id);
-      if (top !== undefined) el.style.top = `${top}px`;
+      if (top !== undefined) el.setCssStyles({ top: `${top}px` });
       el.toggleClass("is-collapsed", collapsed.has(id) || top === undefined);
       el.toggleClass("is-cut-off", cutOff);
     }

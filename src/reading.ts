@@ -109,7 +109,7 @@ class ReadingController {
 
   schedule(): void {
     if (this.frame) return;
-    this.frame = requestAnimationFrame(() => {
+    this.frame = window.requestAnimationFrame(() => {
       this.frame = 0;
       this.layout();
     });
@@ -284,7 +284,7 @@ class ReadingController {
 
   destroy(): void {
     this.destroyed = true;
-    if (this.frame) cancelAnimationFrame(this.frame);
+    if (this.frame) window.cancelAnimationFrame(this.frame);
     for (const o of this.observers) o.disconnect();
     this.host.removeEventListener("click", this.onClick, true);
     this.host.removeEventListener("mouseover", this.onOver);

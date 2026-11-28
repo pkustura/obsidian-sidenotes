@@ -120,3 +120,4 @@
 
 .sidenotes-setting-error { color: var(--text-error); }
 .sidenotes-setting-error:empty { display: none; }
+.sidenote-editor.is-measuring { height: auto !important; }

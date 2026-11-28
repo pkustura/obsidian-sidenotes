@@ -38,7 +38,7 @@ class RefWidget extends WidgetType {
     return other.id === this.id && other.number === this.number && other.collapsed === this.collapsed;
   }
   toDOM(): HTMLElement {
-    const sup = document.createElement("sup");
+    const sup = createEl("sup");
     sup.className = "sidenote-ref" + (this.collapsed ? " is-collapsed" : "");
     sup.dataset.sidenoteId = this.id;
     sup.textContent = String(this.number);
@@ -104,7 +104,7 @@ class InlineNoteWidget extends WidgetType {
     void renderNote(this.plugin.app, st.content, st.body, this.sourcePath, st.component);
   }
   toDOM(view: EditorView): HTMLElement {
-    const div = document.createElement("div");
+    const div = createDiv();
     div.className = "sidenote-inline";
     div.dataset.sidenoteId = this.id;
     const numberEl = div.createSpan({ cls: "sidenote-number", text: String(this.number) });

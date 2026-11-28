@@ -34,8 +34,11 @@ export function openEditBox(container: HTMLElement, text: string, callbacks: Edi
   textarea.spellcheck = true;
   container.replaceChildren(textarea);
   const grow = () => {
-    textarea.style.height = "auto";
-    textarea.style.height = `${textarea.scrollHeight}px`;
+    // Measure at natural height (CSS class), then fit the content.
+    textarea.addClass("is-measuring");
+    const h = textarea.scrollHeight;
+    textarea.removeClass("is-measuring");
+    textarea.setCssProps({ height: `${h}px` });
   };
   const onInput = () => {
     grow();
@@ -54,7 +57,7 @@ export function openEditBox(container: HTMLElement, text: string, callbacks: Edi
   };
   // Switching to another app blurs the box too; keep editing, the browser refocuses it on return.
   const onBlur = () => {
-    if (document.hasFocus()) requestEnd();
+    if (textarea.ownerDocument.hasFocus()) requestEnd();
   };
   textarea.addEventListener("input", onInput);
   textarea.addEventListener("keydown", onKey);
