@@ -6,6 +6,7 @@ import { Component, MarkdownRenderer, editorInfoField, editorLivePreviewField } 
 import { openEditBox } from "./edit-box";
 import type { EditBox } from "./edit-box";
 import { editSessionTracker, startNoteEdit } from "./editor-edit";
+import { autoDefinitionPlugin } from "./auto-def";
 import type SidenotesPlugin from "./main";
 import { parseSidenotes } from "./parse";
 import type { ParsedSidenote } from "./parse";
@@ -231,5 +232,6 @@ export function sidenotesEditorExtension(plugin: SidenotesPlugin): Extension {
     EditorView.decorations.compute([field, "selection", editorLivePreviewField], (state) => buildDecorations(plugin, state, field)),
     sidenoteLayoutPlugin(plugin, field),
     editSessionTracker,
+    autoDefinitionPlugin(plugin),
   ];
 }
