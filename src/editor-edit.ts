@@ -74,7 +74,7 @@ export function startNoteEdit(
       return true;
     },
     onEnd: () => {
-      set!.delete(track);
+      set.delete(track);
       onEnd();
     },
   };

@@ -2,6 +2,13 @@
 
 Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** and **Reading view**. The syntax is ordinary footnote syntax with a marker, so files still read as normal footnotes anywhere else.
 
+## Installation
+
+- **From Obsidian** (once listed): Settings → Community plugins → Browse → search for "Sidenotes" → Install → Enable.
+- **Manually:** download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/pkustura/obsidian-sidenotes/releases/latest) into `<your vault>/.obsidian/plugins/sidenotes/`, then reload Obsidian and enable "Sidenotes".
+
+Desktop only for now; mobile support will follow after testing.
+
 ## Syntax
 
 | Form | Source | Fallback elsewhere |
@@ -43,8 +50,11 @@ Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** 
 npm install
 npm run build          # main.js
 npm test               # vitest
+npm run lint           # Obsidian's recommended ESLint rules
 scripts/link-vault.sh  # link the build into test-vault/ for manual testing
 ```
+
+Releases: bump `version` in `manifest.json`, `package.json` and `versions.json`, then push a tag equal to the version (e.g. `1.0.1`). The workflow builds, tests and drafts a GitHub release with the three plugin files; publish the draft.
 
 ## Publishing (later)
 

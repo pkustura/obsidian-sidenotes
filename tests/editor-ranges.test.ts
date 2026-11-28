@@ -54,16 +54,16 @@ describe("definitionLabelRanges", () => {
   const label = { from: s2.indexOf("[^~x]:"), to: s2.indexOf("[^~x]:") + "[^~x]:".length };
 
   it("covers the [^~label]: prefix, not the indent or the text", () => {
-    expect(definitionLabelRanges(n2, s2, caret(0))).toEqual([{ ...label, id: "1", number: 1 }]);
+    expect(definitionLabelRanges(n2, (f, t) => s2.slice(f, t), caret(0))).toEqual([{ ...label, id: "1", number: 1 }]);
     expect(s2.slice(label.from, label.to)).toBe("[^~x]:");
   });
 
   it("is revealed when the selection touches it", () => {
-    expect(definitionLabelRanges(n2, s2, caret(label.to))).toEqual([]);
-    expect(definitionLabelRanges(n2, s2, caret(label.to + 2))).toHaveLength(1);
+    expect(definitionLabelRanges(n2, (f, t) => s2.slice(f, t), caret(label.to))).toEqual([]);
+    expect(definitionLabelRanges(n2, (f, t) => s2.slice(f, t), caret(label.to + 2))).toHaveLength(1);
   });
 
   it("skips inline notes", () => {
-    expect(definitionLabelRanges(parseSidenotes("a^[~x]\n"), "a^[~x]\n", caret(0))).toEqual([]);
+    expect(definitionLabelRanges(parseSidenotes("a^[~x]\n"), (f, t) => "a^[~x]\n".slice(f, t), caret(0))).toEqual([]);
   });
 });

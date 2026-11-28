@@ -41,17 +41,23 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
 
       constructor(readonly view: EditorView) {
         this.component.load();
-        const file = view.state.field(editorInfoField, false)?.file;
-        if (file) {
-          view.scrollDOM.addClass("sidenotes-host");
-          this.column = new MarginColumns(view.scrollDOM, plugin, file.path, this.component);
-          this.column.onNoteHover = (id) => this.highlight(id);
-          // Re-measure when a note's size changes (async render, shown after hidden).
-          this.column.onResize = () => this.schedule();
-          this.column.onNoteClick = (id, side) => this.beginEdit(id, side);
-          this.syncNotes();
-        }
+        this.ensureColumn();
         this.unsubscribe = plugin.onSettingsChange(() => this.onSettings());
+        this.schedule();
+      }
+
+      /** Create the margin once the editor knows its file (it may not at construction). */
+      ensureColumn(): void {
+        if (this.column) return;
+        const file = this.view.state.field(editorInfoField, false)?.file;
+        if (!file) return;
+        this.view.scrollDOM.addClass("sidenotes-host");
+        this.column = new MarginColumns(this.view.scrollDOM, plugin, file.path, this.component);
+        this.column.onNoteHover = (id) => this.highlight(id);
+        // Re-measure when a note's size changes (async render, shown after hidden).
+        this.column.onResize = () => this.schedule();
+        this.column.onNoteClick = (id, side) => this.beginEdit(id, side);
+        this.syncNotes();
         this.schedule();
       }
 
@@ -80,6 +86,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           // Gone, or renumbered so the column's entry now shows another note: stop editing.
           if (!note || note.id !== this.column.editingId) queueMicrotask(() => this.column?.endEdit());
         }
+        this.ensureColumn();
         // Obsidian reuses the editor across files; follow the file for link resolution.
         const file = u.state.field(editorInfoField, false)?.file;
         if (file && this.column?.setSourcePath(file.path)) this.lastNotes = null;

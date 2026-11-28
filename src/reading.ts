@@ -1,4 +1,5 @@
-import { Component, MarkdownRenderer, MarkdownView, Platform, TFile } from "obsidian";
+import { Component, MarkdownView, Platform, TFile } from "obsidian";
+import { renderNote } from "./render";
 import type { MarkdownPostProcessorContext, WorkspaceLeaf } from "obsidian";
 import type SidenotesPlugin from "./main";
 import { parseSidenotes } from "./parse";
@@ -48,6 +49,8 @@ class ReadingController {
   private observers: { disconnect(): void }[] = [];
   private unsubscribe: () => void;
   private lastMarker: string;
+  private reloadSeq = 0;
+  private destroyed = false;
 
   constructor(private plugin: SidenotesPlugin, readonly view: MarkdownView, readonly host: HTMLElement, readonly file: TFile) {
     this.component.load();
@@ -78,7 +81,10 @@ class ReadingController {
   }
 
   async reload(): Promise<void> {
+    // Rapid modify events: only the latest read may apply.
+    const seq = ++this.reloadSeq;
     const text = await this.plugin.app.vault.cachedRead(this.file);
+    if (seq !== this.reloadSeq || this.destroyed) return;
     this.notes = parseSidenotes(text, this.plugin.settings.marker);
     // Footnote li ids are ordinal: after an edit or a marker change a remembered id may now
     // belong to a regular footnote. Forget them; layout re-collects ids for rendered refs.
@@ -103,7 +109,7 @@ class ReadingController {
 
   schedule(): void {
     if (this.frame) return;
-    this.frame = requestAnimationFrame(() => {
+    this.frame = window.requestAnimationFrame(() => {
       this.frame = 0;
       this.layout();
     });
@@ -217,7 +223,7 @@ class ReadingController {
         const body = el.createDiv({ cls: "sidenote-content" });
         const component = new Component();
         component.load();
-        void MarkdownRenderer.render(this.plugin.app, note.content, body, this.file.path, component);
+        void renderNote(this.plugin.app, note.content, body, this.file.path, component);
         entry = { el, content: note.content, component };
         this.inlineEls.set(id, entry);
       }
@@ -277,7 +283,8 @@ class ReadingController {
   }
 
   destroy(): void {
-    if (this.frame) cancelAnimationFrame(this.frame);
+    this.destroyed = true;
+    if (this.frame) window.cancelAnimationFrame(this.frame);
     for (const o of this.observers) o.disconnect();
     this.host.removeEventListener("click", this.onClick, true);
     this.host.removeEventListener("mouseover", this.onOver);

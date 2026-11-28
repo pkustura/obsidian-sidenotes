@@ -1,9 +1,10 @@
 {
   "id": "sidenotes",
   "name": "Sidenotes",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "minAppVersion": "1.5.0",
-  "description": "Render footnote-style sidenotes in the margin.",
-  "author": "Sidenotes",
-  "isDesktopOnly": false
+  "description": "Show footnote-style notes in the margin, Tufte style, in Live Preview and Reading view. Edit them in place.",
+  "author": "pkustura",
+  "isDesktopOnly": true,
+  "authorUrl": "https://github.com/pkustura"
 }

@@ -30,7 +30,7 @@ describe("buildCells clamping and merging", () => {
 describe("packCell", () => {
   it("does not mutate its inputs", () => {
     const notes = [{ id: "2", refTop: 120, height: 50 }, { id: "1", refTop: 100, height: 50 }];
-    const snapshot = JSON.parse(JSON.stringify(notes));
+    const snapshot = JSON.parse(JSON.stringify(notes)) as typeof notes;
     const c = { top: 0, bottom: 1000 };
     packCell(c, notes, 10);
     expect(notes).toEqual(snapshot);

@@ -1,4 +1,4 @@
-import { Notice, PluginSettingTab, Setting } from "obsidian";
+import { PluginSettingTab, Setting } from "obsidian";
 import type { App } from "obsidian";
 import { DEFAULT_MARKER, isValidMarker } from "./parse";
 import type SidenotesPlugin from "./main";
@@ -44,19 +44,22 @@ export class SidenotesSettingTab extends PluginSettingTab {
     containerEl.empty();
     const s = this.plugin.settings;
 
-    new Setting(containerEl)
+    const markerSetting = new Setting(containerEl)
       .setName("Sidenote marker")
-      .setDesc("Characters after `[^` / `^[` that mark a footnote as a sidenote. Changing this makes existing sidenotes render as plain footnotes until edited.")
-      .addText((t) =>
-        t.setValue(s.marker).onChange(async (v) => {
-          if (!isValidMarker(v)) {
-            new Notice("Invalid sidenote marker: use 1-8 characters, no whitespace or ], not starting with a digit or a markdown symbol.");
-            return;
-          }
-          s.marker = v;
-          await this.plugin.saveSettings();
-        }),
-      );
+      .setDesc("Characters after `[^` / `^[` that mark a footnote as a sidenote. Changing this makes existing sidenotes render as plain footnotes until edited.");
+    const markerError = markerSetting.descEl.createDiv({ cls: "sidenotes-setting-error" });
+    markerSetting.addText((t) =>
+      t.setValue(s.marker).onChange(async (v) => {
+        // Show the problem inline while typing; keep the last valid marker until fixed.
+        if (!isValidMarker(v)) {
+          markerError.setText("Not saved: use 1–8 characters, no spaces or ], not starting with a digit or a markdown symbol.");
+          return;
+        }
+        markerError.setText("");
+        s.marker = v;
+        await this.plugin.saveSettings();
+      }),
+    );
 
     new Setting(containerEl)
       .setName("Create definitions automatically")
