@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** An Obsidian plugin that renders `[^>label]` / `^[>text]` footnotes as margin sidenotes in Live Preview and Reading view, collapsing to clickable numbers when there isn't room.
+**Goal:** An Obsidian plugin that renders `[^~label]` / `^[~text]` footnotes as margin sidenotes in Live Preview and Reading view, collapsing to clickable numbers when there isn't room.
 
 **Architecture:** There are three pure, unit-tested modules: a parser, a layout engine ported from `sidenotes.js`, and a priority builder. A shared `MarginColumn` DOM controller renders and positions notes. Two thin adapters drive it: a CodeMirror 6 extension for Live Preview and a post-processor plus a per-leaf controller for Reading view.
 
@@ -16,7 +16,7 @@
 - MIT license. The header of `src/layout.ts` and the README credit "sidenotes.js by Said Achmiz (MIT)".
 - Sidenote numbering is its own sequence (1, 2, 3…), in order of first reference, independent of regular footnotes.
 - Plain `[^1]` footnotes must render exactly as Obsidian renders them without the plugin.
-- Default settings: side `right`, note width `240` px, make room `off`, prioritize note at cursor `on`, max drift `1.5` × line height, minimum gap `16` px, long-note max height `50`% of view height.
+- Default settings: sidenote marker `~`, side `right`, note width `240` px, make room `off`, prioritize note at cursor `on`, max drift `10` × line height, minimum gap `16` px, long-note max height `50`% of view height.
 - Cursor-priority debounce is ~300 ms.
 - Styling uses Obsidian CSS variables (`--text-muted`, `--font-smaller`, `--background-modifier-border`, `--text-accent`), never hard-coded colours.
 - Mobile (`Platform.isMobile`) is always in narrow mode. Source mode renders nothing.
@@ -73,17 +73,17 @@ This task settles the spec's "Verify first" item. Its findings decide the select
 - [ ] **Step 2: Scaffold** `package.json`, `tsconfig.json` (strict, `lib: ["DOM","ES2020"]`), `esbuild.config.mjs` (entry `src/main.ts`, cjs, externals `obsidian`, `electron`, `@codemirror/*`, `@lezer/*`), `vitest.config.ts` (`environment: "node"`, include `tests/**/*.test.ts`), stub `src/main.ts` exporting an empty `Plugin` subclass, MIT `LICENSE`, `versions.json`.
 - [ ] **Step 3: Verify the build.** Run `npm install && npm run build && npm test`. Expected: `main.js` is produced; vitest reports "No test files found" (exit code ignored for now, or `passWithNoTests: true`).
 - [ ] **Step 4: Write the test-vault notes.** Each note must contain:
-  - basic: two reference sidenotes, one with a multi-line definition, plus one inline `^[>…]`;
+  - basic: two reference sidenotes, one with a multi-line definition, plus one inline `^[~…]`;
   - crowded: five sidenotes on consecutive lines, each two to three sentences long;
   - obstacles: a wide table and a large image between sidenotes;
-  - mixed: regular `[^1]` and `^[inline]` footnotes interleaved with sidenotes; the same `[^>a]` referenced twice; an undefined `[^>missing]`; a sidenote-like string inside a code fence and inline code.
+  - mixed: regular `[^1]` and `^[inline]` footnotes interleaved with sidenotes; the same `[^~a]` referenced twice; an undefined `[^~missing]`; a sidenote-like string inside a code fence and inline code.
 - [ ] **Step 5: Inspect DOM.** Open `test-vault` in Obsidian with no plugin enabled. In devtools, record the following for **both** Reading view and Live Preview:
-  - Does `[^>a]` render as a footnote at all?
+  - Does `[^~a]` render as a footnote at all?
   - What element, classes, `id` and `href` does the reference get? What about the definition `li`?
-  - What DOM does `^[>text]` produce? Does the `>` survive as text?
+  - What DOM does `^[~text]` produce? Does the `>` survive as text?
   - In Reading view, are section `div`s removed when scrolled far away? Is the footnotes section a separate section?
   - In Live Preview, which classes does Obsidian put on footnote refs (`cm-footref` or similar) and on definition lines?
-- [ ] **Step 6: Write the findings** to `docs/superpowers/notes/obsidian-footnote-dom.md`: one heading per question, with literal selectors and a short DOM excerpt. End with a "Decision" line saying either "native footnote DOM is usable for `[^>…]`" or "`>` rejected; Reading view will rewrite from source via `ctx.getSectionInfo`".
+- [ ] **Step 6: Write the findings** to `docs/superpowers/notes/obsidian-footnote-dom.md`: one heading per question, with literal selectors and a short DOM excerpt. End with a "Decision" line saying either "native footnote DOM is usable for `[^~…]`" or "`>` rejected; Reading view will rewrite from source via `ctx.getSectionInfo`".
 - [ ] **Step 7: Commit**
 
 ```bash
@@ -107,20 +107,22 @@ export interface ParsedSidenote {
   id: string;                 // String(number)
   number: number;             // 1-based, order of first reference
   kind: "ref" | "inline";
-  label: string | null;       // "a" for [^>a]; null for inline
+  label: string | null;       // "a" for [^~a]; null for inline
   refs: SourceRange[];        // every reference span, in order; refs[0] anchors the margin note
-  content: string;            // markdown, leading ">" stripped (inline), continuation lines dedented
+  content: string;            // markdown, leading marker stripped (inline), continuation lines dedented
   def: SourceRange | null;    // full definition span incl. continuation lines (kind "ref")
 }
 export interface FootnoteRefToken { from: number; to: number; isSidenote: boolean; label: string | null }
-export function parseSidenotes(src: string): ParsedSidenote[];
-export function scanFootnoteRefs(src: string): FootnoteRefToken[]; // ALL footnote refs (regular + side), document order
+export const DEFAULT_MARKER = "~";
+export function isValidMarker(marker: string): boolean; // rules in spec "Marker validation"
+export function parseSidenotes(src: string, marker?: string): ParsedSidenote[];   // marker defaults to DEFAULT_MARKER
+export function scanFootnoteRefs(src: string, marker?: string): FootnoteRefToken[]; // ALL footnote refs (regular + side), document order
 ```
 
 The syntax rules:
-- Reference: `[^>label]` where the label matches `[^\]\s]+`.
-- Definition: a line starting `[^>label]: `. It continues over the following lines indented by ≥ 4 spaces or a tab, and also over blank lines when they are followed by an indented line.
-- Inline: `^[>…]` with balanced brackets.
+- Reference: `[^~label]` where the label matches `[^\]\s]+`.
+- Definition: a line starting `[^~label]: `. It continues over the following lines indented by ≥ 4 spaces or a tab, and also over blank lines when they are followed by an indented line.
+- Inline: `^[~…]` with balanced brackets.
 - `scanFootnoteRefs` also returns regular `[^x]` and `^[x]` refs, but not definitions. Task 6 uses it to align DOM refs with source refs.
 - Skip fenced code (```` ``` ```` / `~~~`), inline code spans, `$$…$$` and `$…$`.
 
@@ -129,42 +131,52 @@ The syntax rules:
 ```ts
 describe("parseSidenotes", () => {
   it("numbers ref and inline notes in order of first reference", () => {
-    const src = "A[^>x] B^[>inline *em*] C[^>y]\n\n[^>y]: why\n[^>x]: ex\n";
+    const src = "A[^~x] B^[~inline *em*] C[^~y]\n\n[^~y]: why\n[^~x]: ex\n";
     const n = parseSidenotes(src);
     expect(n.map(s => [s.number, s.kind, s.label, s.content])).toEqual([
       [1, "ref", "x", "ex"], [2, "inline", null, "inline *em*"], [3, "ref", "y", "why"]]);
-    expect(src.slice(n[0].refs[0].from, n[0].refs[0].to)).toBe("[^>x]");
-    expect(src.slice(n[1].refs[0].from, n[1].refs[0].to)).toBe("^[>inline *em*]");
+    expect(src.slice(n[0].refs[0].from, n[0].refs[0].to)).toBe("[^~x]");
+    expect(src.slice(n[1].refs[0].from, n[1].refs[0].to)).toBe("^[~inline *em*]");
   });
   it("shares one number for repeated refs", () => {
-    const n = parseSidenotes("a[^>a] b[^>a]\n\n[^>a]: note\n");
+    const n = parseSidenotes("a[^~a] b[^~a]\n\n[^~a]: note\n");
     expect(n).toHaveLength(1); expect(n[0].refs).toHaveLength(2);
   });
   it("ignores undefined refs and orphan definitions", () => {
-    expect(parseSidenotes("a[^>missing]\n\n[^>orphan]: x\n")).toEqual([]);
+    expect(parseSidenotes("a[^~missing]\n\n[^~orphan]: x\n")).toEqual([]);
   });
   it("does not consume regular footnotes", () => {
     expect(parseSidenotes("a[^1] b^[plain]\n\n[^1]: one\n")).toEqual([]);
   });
   it("reads multi-line definitions and dedents them", () => {
-    const n = parseSidenotes("a[^>m]\n\n[^>m]: first\n    second\n\n    third\nnot part\n");
+    const n = parseSidenotes("a[^~m]\n\n[^~m]: first\n    second\n\n    third\nnot part\n");
     expect(n[0].content).toBe("first\nsecond\n\nthird");
   });
   it("skips code fences, inline code and math", () => {
-    const src = "```\n[^>a]\n```\n`[^>a]` $[^>a]$\n$$\n^[>b]\n$$\n\n[^>a]: x\n";
+    const src = "```\n[^~a]\n```\n`[^~a]` $[^~a]$\n$$\n^[~b]\n$$\n\n[^~a]: x\n";
     expect(parseSidenotes(src)).toEqual([]);
   });
   it("handles CRLF and a final line without newline", () => {
-    const n = parseSidenotes("a[^>x]\r\n\r\n[^>x]: ex");
+    const n = parseSidenotes("a[^~x]\r\n\r\n[^~x]: ex");
     expect(n[0].content).toBe("ex");
   });
   it("handles nested brackets in inline notes", () => {
-    expect(parseSidenotes("a^[>see [link](u) here]")[0].content).toBe("see [link](u) here");
+    expect(parseSidenotes("a^[~see [link](u) here]")[0].content).toBe("see [link](u) here");
+  });
+});
+describe("marker", () => {
+  it("honours a custom marker and ignores the default one", () => {
+    const n = parseSidenotes("a[^sn-x] b[^~y]\n\n[^sn-x]: ex\n[^~y]: why\n", "sn-");
+    expect(n.map(s => s.label)).toEqual(["x"]);
+  });
+  it("validates markers", () => {
+    for (const ok of ["~", "sn-", "%", "@"]) expect(isValidMarker(ok)).toBe(true);
+    for (const bad of ["", ">", "-", "+", "*", "#", "[", "^", "!", "|", "=", "`", "$", "\\", ":", "1", "a b", "x]", "123456789"]) expect(isValidMarker(bad)).toBe(false);
   });
 });
 describe("scanFootnoteRefs", () => {
   it("returns regular and sidenote refs in order, not definitions", () => {
-    const t = scanFootnoteRefs("a[^1] b[^>x] c^[i] d^[>j]\n\n[^1]: o\n[^>x]: p\n");
+    const t = scanFootnoteRefs("a[^1] b[^~x] c^[i] d^[~j]\n\n[^1]: o\n[^~x]: p\n");
     expect(t.map(r => [r.isSidenote, r.label])).toEqual([[false,"1"],[true,"x"],[false,null],[true,null]]);
   });
 });
@@ -314,7 +326,7 @@ placed = union of final packCell results
 
 ```ts
 // settings.ts
-export interface SidenotesSettings { side: "left" | "right"; noteWidth: number; makeRoom: boolean; prioritizeCursor: boolean; maxDriftLines: number; gap: number; maxNoteHeightPct: number }
+export interface SidenotesSettings { marker: string; side: "left" | "right"; noteWidth: number; makeRoom: boolean; prioritizeCursor: boolean; maxDriftLines: number; gap: number; maxNoteHeightPct: number }
 export const DEFAULT_SETTINGS: SidenotesSettings; // values from Global Constraints
 export class SidenotesSettingTab extends PluginSettingTab {}
 // main.ts
@@ -358,7 +370,7 @@ CSS classes used by later tasks:
   - `(9999, 240, 16, true)` → `"narrow"`.
 - [ ] **Step 2: Run the tests.** `npx vitest run tests/mode.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `decideMode`, the settings and settings tab (one `Setting` per field; the drift setting is labelled "Max drift (lines)"), the `SidenotesPlugin` shell, `MarginColumn`, and `styles.css`.
-- [ ] **Step 4: Verify.** `npx vitest run && npm run build`. Expected: tests PASS; the build has no type errors. Then `scripts/link-vault.sh`, open `test-vault`, enable the plugin. Expected: the settings tab shows seven settings with the defaults above, and changes persist across a reload.
+- [ ] **Step 4: Verify.** `npx vitest run && npm run build`. Expected: tests PASS; the build has no type errors. Then `scripts/link-vault.sh`, open `test-vault`, enable the plugin. Expected: the settings tab shows eight settings with the defaults above, and changes persist across a reload.
 - [ ] **Step 5: Commit.** `git add -A && git commit -m "feat: settings, margin column controller, base styles"`
 
 ---
@@ -397,7 +409,7 @@ The behaviour, step by step:
 - [ ] **Step 2: Build and link.** `npm run build && scripts/link-vault.sh`. Expected: no type errors.
 - [ ] **Step 3: Manual check, in Reading view, with a wide window and no sidebars.** Record pass/fail for each in the commit message body:
   - basic: three margin notes, numbered 1–3, level with their refs; the footnotes section is gone.
-  - mixed: regular footnotes still at the bottom with their original numbers; `[^>a]` twice → both refs show `1`, one margin note; `[^>missing]` is literal; the code samples are literal.
+  - mixed: regular footnotes still at the bottom with their original numbers; `[^~a]` twice → both refs show `1`, one margin note; `[^~missing]` is literal; the code samples are literal.
   - obstacles: no note overlaps the wide table or image.
   - crowded: no overlaps; collapsed refs are underlined; clicking one swaps it into the margin.
   - Scroll to the bottom and back of a long note: notes stay aligned.
@@ -449,7 +461,7 @@ How it behaves:
 - [ ] **Step 3: Implement** `editor-ranges.ts`, then `sidenoteField`, the effects, `RefWidget`, and `sidenotesEditorExtension` (field + decorations only for now).
 - [ ] **Step 4: Verify.** `npx vitest run && npm run build && scripts/link-vault.sh`. Manual check in Live Preview, basic note:
   - refs show as superscript `1 2 3`;
-  - moving the cursor onto one shows `[^>x]` source;
+  - moving the cursor onto one shows `[^~x]` source;
   - definition lines are muted;
   - typing near a ref has no lag, and the cursor doesn't jump over widgets;
   - switching to Source mode shows raw text.
@@ -481,7 +493,7 @@ How it behaves:
   - `cursorNearest = prioritizeCursor ? nearestNoteId(notes, head, { from: doc.line(max(1, cur - 3)).from, to: doc.line(min(doc.lines, cur + 3)).to }) : null`, where `cur` is the cursor's line number. That covers refs within ±3 lines of the cursor.
 - **Hover.** Hovering a `.sidenote-ref` widget ↔ its margin note toggles `.is-hovering` on both (`column.setHighlighted`, plus the widget's DOM class).
 - **write.** `column.apply(result)` and `column.setMode(mode)`. If collapsed or mode differ from the field, dispatch `setCollapsed` / `setMode` in a `queueMicrotask`. Never dispatch inside `write`.
-- **Clicks.** Clicking a margin note dispatches a selection to `def.from + "[^>label]: ".length` (ref notes) or `refs[0].from + 3` (inline), and focuses the editor.
+- **Clicks.** Clicking a margin note is handled by Task 12 (edit in place); leave `column.onNoteClick` unset here.
 
 - [ ] **Step 1: Implement `sidenoteLayoutPlugin`** as described.
 - [ ] **Step 2: Build and link.** `npm run build && scripts/link-vault.sh`. Expected: no type errors.
@@ -490,7 +502,6 @@ How it behaves:
   - **edit-in-place:** typing a long sentence into a definition grows the margin note, and neighbours re-pack within ~1 frame of the pause;
   - crowded with "prioritize note at cursor" on: moving the cursor onto a collapsed ref's line swaps its note in after ~300 ms; arrowing quickly through doesn't flicker; with the setting off, nothing moves on cursor change;
   - scrolling a 2000-line note (make one by duplicating crowded 50×) stays smooth, and notes stay aligned when scrolling back;
-  - clicking a margin note puts the cursor in its definition.
 - [ ] **Step 4: Commit.** `git add -A && git commit -m "feat: live preview margin layout"`
 
 ---
@@ -545,3 +556,127 @@ How it behaves:
   - set Margin side to Left → the notes move to the left in both views, and the layout behaves the same;
   - turning everything back to defaults restores the original look.
 - [ ] **Step 3: Commit.** `git add -A && git commit -m "feat: make-room setting, left margin, README"`
+
+---
+
+### Task 11: Both margins (overflow and alternate)
+
+This is a user request from 2026-11-27. See the spec's "Margin side" row.
+
+**Files:**
+- Modify: `src/layout.ts`, `src/settings.ts`, `src/reading.ts`, `src/editor.ts`
+- Test: `tests/layout.test.ts`
+
+**Interfaces:**
+- Consumes: `layoutSidenotes`, `LayoutInput`, `LayoutResult` (Task 4); `columnGeometry` (Task 6); `MarginColumn` (Task 5).
+- Produces:
+
+```ts
+// layout.ts
+export type Side = "left" | "right";
+export interface ColumnsInput {
+  columnHeight: number; notes: LayoutNote[]; spacing: number; maxDrift: number; priority: string[];
+  sides: Side[];                       // sides with room, main side first; length 1 or 2
+  obstacles: Record<Side, Band[]>;
+  alternate: boolean;
+}
+export interface ColumnsResult { placed: Map<string, { side: Side; top: number }>; collapsed: string[] } // collapsed in doc order
+export function layoutColumns(input: ColumnsInput): ColumnsResult;
+export function resultForSide(r: ColumnsResult, side: Side): LayoutResult; // ids not placed on `side` are listed as collapsed
+// settings.ts
+side: "right" | "left" | "alternate"; overflow: boolean   // amended 2026-11-28 (user): overflow is a toggle for Right/Left
+```
+
+The algorithm:
+1. Assign notes to columns.
+   - Overflow (`alternate: false`): every note goes to `sides[0]`.
+   - Alternate: the note at document index i goes to `sides[i % sides.length]`.
+2. Lay out each column with `layoutSidenotes`, using that column's notes, its own obstacles, and `priority` filtered to those notes.
+3. If there are two sides, re-lay out each column with its own notes plus the notes the *other* column collapsed. Its own notes keep priority: priority is its own filtered priority, then the other column's collapsed notes in document order. A note placed by both passes keeps its first placement.
+4. A note is collapsed only if no column placed it.
+
+**Mode and geometry, per adapter:**
+- Compute `columnGeometry` for each side the setting allows ("both-*" means both).
+- `sides` is the allowed sides whose free space is ≥ noteWidth + gap. In the "both" modes the right side is the main side.
+- If `sides` is empty, the view is in narrow mode.
+- Each adapter keeps one `MarginColumn` per side.
+  - Both columns get all notes from `setNotes`.
+  - Heights are measured from the right column, or the left one if right is absent; the widths are equal.
+  - Each column gets `apply(resultForSide(r, side))`.
+
+**Make room, per mode.** The user asked on 2026-11-28 that make-room move the text as little as possible. Task 10's CSS is built on that: the far side gets padding `p = clamp(0, W − L − R, R)`.
+- **Right / Left (Task 10):** reserve one side. The text stays centred while the margin fits, then slides toward the far side, then narrows.
+- **Both, overflow:** reserve the **right side only**, exactly as in Right mode. The left margin is used only when it already has room. Rationale: overflow is about crowding, and reserving the left in every note with sidenotes would narrow text that usually doesn't need it. Rejected: reserving the left only when the right column actually collapses notes. The reservation changes the line wrapping, which moves the refs, which can flip the decision, so it is a layout feedback loop.
+- **Both, alternate:** reserve **both sides**. Both get padding R and the box is `L + 2R` wide, centred. The text stays centred while both margins fit, then narrows symmetrically. Sliding it would starve one side, so it doesn't slide.
+- Implementation: in `applyBodyClasses`, `sidenotes-left` is set for Left only, and a new `sidenotes-both` is set for Both, alternate. Add one CSS rule pair for `.sidenotes-make-room.sidenotes-both`, with and without readable line width. Both, overflow needs no new CSS (it is the Right rule).
+- Manual check addition: with make-room on and the window narrowing, overflow mode behaves like Right. Alternate mode keeps the text centred and narrows it from both sides.
+
+- [ ] **Step 1: Write the failing tests** in `describe("layoutColumns")`. Shared setup: `three` from Task 4, plus `spacing: 10`, `columnHeight: 1000`, `maxDrift: 30`, and no obstacles.
+  - `sides: ["right"]`, `alternate: false`: same placed tops and collapsed list as `layoutSidenotes` (`collapsed` = `["3"]`).
+  - `sides: ["right","left"]`, `alternate: false`: notes 1 and 2 are on the right, note 3 is on the left at top 120, and `collapsed` is `[]`.
+  - `sides: ["right","left"]`, `alternate: true`: note 1 is right at 80, note 3 is right at 140 (packed together), note 2 is left at 110, and `collapsed` is `[]`.
+  - An obstacle `{top:90,bottom:200}` on the right only, with `sides: ["right","left"]`, `alternate: false`: every note is placed on the left.
+  - `resultForSide` lists notes placed on the other side as collapsed.
+- [ ] **Step 2: Run the tests.** `npx vitest run tests/layout.test.ts`. Expected: the new tests FAIL.
+- [ ] **Step 3: Implement** `layoutColumns` and `resultForSide`. Add the setting option with dropdown labels "Right", "Left", "Both — overflow to the other side" and "Both — alternate sides". Make both adapters use per-side columns.
+- [ ] **Step 4: Verify.** `npm test && npm run build`. Then the manual check in both views, with a wide window and no sidebars, on the crowded note:
+  - With "Both — overflow", notes the right margin can't fit appear on the left.
+  - With "Both — alternate", notes alternate sides.
+  - In neither mode do notes overlap.
+- [ ] **Step 5: Commit.** `git add src tests && git commit -m "feat: use both margins (overflow / alternate)"`
+
+---
+
+### Task 12: Edit sidenotes in the margin (Live Preview)
+
+This is a user request from 2026-11-27. See the spec bullet "Editing a margin note in Live Preview".
+
+**Files:**
+- Create: `src/edit-note.ts`
+- Modify: `src/column.ts`, `src/editor.ts`, `styles.css`
+- Test: `tests/edit-note.test.ts`
+
+**Interfaces:**
+- Consumes: `ParsedSidenote`, `SourceRange`, `parseSidenotes` (Task 2); the Live Preview layout plugin (Task 8).
+- Produces:
+
+```ts
+// edit-note.ts (pure)
+export function noteContentRange(note: ParsedSidenote, src: string, marker: string): SourceRange;
+  // ref: from just after "[^<marker><label>]:" plus following spaces on the def's first line, to def.to
+  // inline: from just after "^[<marker>" to just before the closing "]"
+export function contentToSource(note: ParsedSidenote, text: string): string;
+  // ref: "\n" → "\n    " (indented continuation); trailing blank lines dropped
+  // inline: newlines → single spaces
+// column.ts
+beginEdit(id: string, text: string, onInput: (text: string) => void, onEnd: () => void): void; // contentEl → <textarea class="sidenote-editor">, auto-grows, focused
+endEdit(): void;                                                                                   // restores rendered content
+readonly editingId: string | null;
+```
+
+How it behaves:
+- Clicking a margin note in Live Preview calls `beginEdit` with `note.content`.
+- On each input, dispatch `{ changes: { ...noteContentRange(current note, doc, marker), insert: contentToSource(note, text) } }` to the editor. Look up the current note by id from `sidenoteField` *after* the previous change, so the ranges stay current.
+- Pressing Escape or blurring the box calls `endEdit`.
+- While `editingId` is set:
+  - `setNotes` skips re-rendering that note;
+  - layout keeps its previous top. Pass it to `layoutSidenotes` as top priority, with the measured height of the textarea.
+- The textarea shares the note's font, using Obsidian variables only.
+
+- [ ] **Step 1: Write the failing tests** in `tests/edit-note.test.ts`, for both the default marker and the `"sn-"` marker:
+  - `noteContentRange` returns exactly the text after `[^~x]: ` for a one-line def;
+  - it covers continuation lines for a multi-line def;
+  - it returns the inner text of `^[~inline text]`;
+  - `contentToSource` indents new lines for ref notes and flattens them for inline notes;
+  - a round trip holds: replacing `noteContentRange` with `contentToSource(note, "new\ntext")` and re-parsing gives the content `"new\ntext"` for a ref note.
+- [ ] **Step 2: Run the tests.** `npx vitest run tests/edit-note.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement** `edit-note.ts`, then `beginEdit`/`endEdit` and the Live Preview wiring.
+- [ ] **Step 4: Verify.** `npm test && npm run build`. Then the manual check in Live Preview:
+  - clicking a margin note shows its raw text in a box in the margin;
+  - typing updates the definition line at the bottom live;
+  - Cmd+Z undoes margin edits;
+  - Escape or clicking away renders the note;
+  - editing an inline note updates `^[~…]` in the text;
+  - the box doesn't jump while typing.
+- [ ] **Step 5: Commit.** `git add src tests styles.css && git commit -m "feat: edit sidenotes in the margin"`
+

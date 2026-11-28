@@ -1,1 +1,5 @@
 .superpowers/
+node_modules/
+main.js
+test-vault/.obsidian/
+.DS_Store

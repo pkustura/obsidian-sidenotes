@@ -1,0 +1,119 @@
+.sidenote-column {
+  position: absolute;
+  top: 0;
+}
+.sidenote-column.is-narrow { display: none; }
+
+.sidenote {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow-y: auto;
+  font-size: var(--font-smaller);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.sidenote.is-collapsed { visibility: hidden; pointer-events: none; }
+.sidenote.is-hovering { color: var(--text-accent); }
+.sidenote.is-cut-off {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent);
+}
+.sidenote-number { margin-right: 0.4em; font-weight: var(--font-semibold); }
+.sidenote-content { display: inline; }
+.sidenote-content > p:first-child { display: inline; }
+
+.sidenote-ref { vertical-align: super; font-size: var(--font-smaller); }
+.sidenote-ref.is-collapsed {
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+.sidenote-ref.is-hovering { color: var(--text-accent); }
+
+.sidenote-def { color: var(--text-muted); }
+
+.sidenote-inline {
+  margin: 0.5em 0;
+  padding: 0.4em 0.8em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  font-size: var(--font-smaller);
+  color: var(--text-muted);
+}
+
+.sidenotes-host { position: relative; }
+.sidenote-hidden-def { display: none; }
+
+/* "Make room": reserve the margin inside the text sizer, only in notes with sidenotes.
+   Without readable line width the text fills the view, so the reserve is plain padding. */
+.sidenotes-make-room .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+  box-sizing: border-box;
+  padding-right: var(--sidenotes-reserve);
+}
+.sidenotes-make-room.sidenotes-left .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-left .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+  padding-right: 0;
+  padding-left: var(--sidenotes-reserve);
+}
+
+/* With readable line width (L), reserve (R) and container width (W = 100%), move the text
+   as little as possible. The far side gets padding p = clamp(0, W - L - R, R) and the box
+   is L + R + p wide, centred:
+   - W >= L + 2R: p = R, the text stays centred (the margin already fits);
+   - L + R <= W < L + 2R: the box fills W and the text slides just far enough;
+   - W < L + R: p = 0, the text sits flush and narrows. */
+.sidenotes-make-room .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+  --sidenotes-far: clamp(0px, calc(100% - var(--file-line-width) - var(--sidenotes-reserve)), var(--sidenotes-reserve));
+  max-width: calc(var(--file-line-width) + var(--sidenotes-reserve) + var(--sidenotes-far));
+  padding-left: var(--sidenotes-far);
+  padding-right: var(--sidenotes-reserve);
+}
+.sidenotes-make-room.sidenotes-left .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-left .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+  padding-left: var(--sidenotes-reserve);
+  padding-right: var(--sidenotes-far);
+}
+
+/* "Alternate" reserves both margins and keeps the text centred: it narrows
+   symmetrically once both no longer fit. (Right/Left with overflow use the one-side rules.) */
+.sidenotes-make-room.sidenotes-both .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-both .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+  padding-left: var(--sidenotes-reserve);
+  padding-right: var(--sidenotes-reserve);
+}
+.sidenotes-make-room.sidenotes-both .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
+.sidenotes-make-room.sidenotes-both .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+  max-width: calc(var(--file-line-width) + 2 * var(--sidenotes-reserve));
+  padding-left: var(--sidenotes-reserve);
+  padding-right: var(--sidenotes-reserve);
+}
+
+/* Editing a margin note in Live Preview (click to edit). */
+.cm-scroller .sidenote { cursor: text; }
+.sidenote.is-editing .sidenote-content { display: block; }
+.sidenote-editor {
+  display: block;
+  width: 100%;
+  min-height: 2em;
+  margin: 0.2em 0 0;
+  padding: var(--size-2-1) var(--size-2-2);
+  font: inherit;
+  line-height: inherit;
+  color: var(--text-normal);
+  background: var(--background-primary-alt);
+  border: 1px solid var(--background-modifier-border-focus);
+  border-radius: var(--radius-s);
+  resize: none;
+  overflow: hidden;
+}
+
+/* Definition lines in Live Preview: the [^~label]: prefix shows as the note number. */
+.sidenote-def-label {
+  font-weight: var(--font-semibold);
+  margin-right: 0.4em;
+  cursor: text;
+}
+.sidenote-inline .sidenote-content { cursor: text; }
+.sidenote-inline.is-editing .sidenote-content { display: block; }
