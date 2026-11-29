@@ -2,7 +2,7 @@
 
 Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** and **Reading view**. The syntax is ordinary footnote syntax with a marker, so files still read as normal footnotes anywhere else.
 
-![Editing a sidenote in the margin and adding a new one, with notes alternating between both margins](docs/media/edit.gif)
+![Editing a sidenote in the margin and adding a new one, with notes alternating between both margins](https://raw.githubusercontent.com/pkustura/obsidian-sidenotes/main/docs/media/edit.gif)
 
 *Click a margin note to edit it in place; type a new `[^~label]` and its definition is created for you. Shown here with notes alternating between both margins.*
 
