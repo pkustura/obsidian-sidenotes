@@ -1,9 +1,9 @@
 {
   "id": "sidenotes",
-  "name": "Sidenotes",
-  "version": "1.0.0",
+  "name": "Live Sidenotes",
+  "version": "1.0.1",
   "minAppVersion": "1.5.0",
-  "description": "Show footnote-style notes in the margin, Tufte style, in Live Preview and Reading view. Edit them in place.",
+  "description": "Tufte-style sidenotes in the margin, written as footnotes. Edit them live in Live Preview; use the left, right or both margins; notes collapse when crowded and make room as needed. Layout based on sidenotes.js.",
   "author": "pkustura",
   "isDesktopOnly": true,
   "authorUrl": "https://github.com/pkustura"
