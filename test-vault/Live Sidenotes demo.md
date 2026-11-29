@@ -12,8 +12,8 @@ Wide content, like the image above, claims the margin[^~note]  beside it, so not
 
 [^~glosses]: A *gloss* was a short explanation written between the lines or in the margin, often in a smaller hand.
 [^~fermat]: Pierre de Fermat, around 1637, in his copy of Diophantus's *Arithmetica*. The proof took another 358 years.
-[^~tufte]: Edward Tufte's books popularised this layout for modern readers. Quick edits in the margin
+[^~tufte]: Edward Tufte's books popularised this layout for modern readers. Quickly edit in the margins
 [^~collapse]: Click a dotted number to bring its note into the margin.
-[^~note]:  And easily create new notes!
+[^~note]: And easily insert new notes!
 [^~flow]: Notes route around tables, images, code blocks and embeds.
 [^~fallback]: Elsewhere these render as ordinary footnotes labelled `~glosses`, `~fermat`, and so on.
