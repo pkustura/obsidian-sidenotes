@@ -6,7 +6,7 @@ export async function renderNote(app: App, markdown: string, el: HTMLElement, so
   try {
     await MarkdownRenderer.render(app, markdown, el, sourcePath, component);
   } catch (e) {
-    console.error("Sidenotes: could not render a note", e);
+    console.error("Live Sidenotes: could not render a note", e);
     el.empty();
     el.setText(markdown);
   }
