@@ -1,4 +1,4 @@
-import { PluginSettingTab, Setting } from "obsidian";
+import { PluginSettingTab } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import type { App } from "obsidian";
 import { DEFAULT_MARKER, isValidMarker } from "./parse";
@@ -123,36 +123,6 @@ export class SidenotesSettingTab extends PluginSettingTab {
     const v = range && typeof value === "number" ? Math.min(range[1], Math.max(range[0], value)) : value;
     (this.plugin.settings as unknown as Record<string, unknown>)[k] = v;
     await this.plugin.saveSettings();
-    if (k === "side") this.refreshDomState?.(); // show or hide the overflow toggle
-  }
-
-  /** Fallback for Obsidian before 1.13: render the same definitions imperatively. */
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-    for (const item of this.getSettingDefinitions()) {
-      if (!("control" in item) || !item.control) continue;
-      const def = item;
-      if (typeof def.visible === "function" ? !def.visible() : def.visible === false) continue;
-      const setting = new Setting(containerEl).setName(def.name);
-      if (typeof def.desc === "string") setting.setDesc(def.desc);
-      const error = setting.descEl.createDiv({ cls: "sidenotes-setting-error" });
-      const c = def.control;
-      const save = async (v: unknown, validate?: (v: never) => string | void | Promise<string | void>) => {
-        const msg = validate ? await validate(v as never) : undefined;
-        error.setText(msg || "");
-        if (msg) return; // keep the last valid value
-        await this.setControlValue(c.key, v);
-        if (c.key === "side") this.display();
-      };
-      const current = this.getControlValue(c.key);
-      if (c.type === "toggle") setting.addToggle((t) => t.setValue(current as boolean).onChange((v) => save(v)));
-      else if (c.type === "dropdown") setting.addDropdown((dd) => dd.addOptions(c.options).setValue(current as string).onChange((v) => save(v)));
-      else if (c.type === "text") setting.addText((t) => t.setValue(current as string).onChange((v) => save(v, c.validate)));
-      else if (c.type === "number")
-        setting.addText((t) =>
-          t.setValue(String(current)).onChange((v) => (v.trim() === "" ? undefined : save(Number(v), c.validate))),
-        );
-    }
+    if (k === "side") this.refreshDomState(); // show or hide the overflow toggle
   }
 }

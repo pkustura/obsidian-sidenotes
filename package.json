@@ -1,6 +1,6 @@
 {
   "name": "obsidian-sidenotes",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Tufte-style sidenotes in the margin, written as footnotes. Edit them live in Live Preview; use the left, right or both margins; notes collapse when crowded and make room as needed. Layout based on sidenotes.js.",
   "main": "main.js",
   "license": "MIT",
