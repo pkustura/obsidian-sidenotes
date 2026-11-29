@@ -125,7 +125,5 @@
 .sidenote-inline .sidenote-content { cursor: text; }
 .sidenote-inline.is-editing .sidenote-content { display: block; }
 
-.sidenotes-setting-error { color: var(--text-error); }
-.sidenotes-setting-error:empty { display: none; }
 .sidenote-editor { height: var(--sidenote-editor-height, auto); }
 .sidenote-editor.is-measuring { height: auto; }
