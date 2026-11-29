@@ -38,7 +38,7 @@ export function openEditBox(container: HTMLElement, text: string, callbacks: Edi
     textarea.addClass("is-measuring");
     const h = textarea.scrollHeight;
     textarea.removeClass("is-measuring");
-    textarea.setCssProps({ height: `${h}px` });
+    textarea.setCssProps({ "--sidenote-editor-height": `${h}px` });
   };
   const onInput = () => {
     grow();

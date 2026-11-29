@@ -15,9 +15,16 @@
 }
 .sidenote.is-collapsed { visibility: hidden; pointer-events: none; }
 .sidenote.is-hovering { color: var(--text-accent); }
-.sidenote.is-cut-off {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent);
+/* Cut-off notes fade out at the bottom edge of their scroll box. */
+.sidenote.is-cut-off::after {
+  content: "";
+  display: block;
+  position: sticky;
+  bottom: 0;
+  height: 2em;
+  margin-top: -2em;
+  background: linear-gradient(to bottom, transparent, var(--background-primary));
+  pointer-events: none;
 }
 .sidenote-number { margin-right: 0.4em; font-weight: var(--font-semibold); }
 .sidenote-content { display: inline; }
@@ -25,7 +32,7 @@
 
 .sidenote-ref { vertical-align: super; font-size: var(--font-smaller); }
 .sidenote-ref.is-collapsed {
-  text-decoration: underline dotted;
+  border-bottom: 1px dotted currentColor;
   cursor: pointer;
 }
 .sidenote-ref.is-hovering { color: var(--text-accent); }
@@ -120,4 +127,5 @@
 
 .sidenotes-setting-error { color: var(--text-error); }
 .sidenotes-setting-error:empty { display: none; }
-.sidenote-editor.is-measuring { height: auto !important; }
+.sidenote-editor { height: var(--sidenote-editor-height, auto); }
+.sidenote-editor.is-measuring { height: auto; }

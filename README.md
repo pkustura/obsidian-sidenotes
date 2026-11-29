@@ -66,4 +66,4 @@ Files already fall back to footnotes anywhere. For real sidenotes when published
 
 ## Credits
 
-The layout algorithm is ported from sidenotes.js (see [gwern.net/sidenote](https://gwern.net/sidenote)) by Said Achmiz, used under the MIT license (see `reference/sidenotes.js`).
+The layout algorithm is ported from sidenotes.js (see [gwern.net/sidenote](https://gwern.net/sidenote)) by Said Achmiz, used under the MIT license (see `THIRD_PARTY_NOTICES.md` and `reference/sidenotes.js`).
