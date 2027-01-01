@@ -1,16 +1,17 @@
-import type { ParsedSidenote, SourceRange } from "./parse";
+import { needsEscape } from "./parse";
+import type { Markers, ParsedSidenote, SourceRange } from "./parse";
 
 const DEF_PREFIX = /^ {0,3}\[\^[^\]\s]+\]:[ \t]*/;
 
 /**
  * The source span holding a note's editable text.
- * - ref: after "[^<marker><label>]:" and following spaces, to the end of the definition;
+ * - ref: after "[^<label>]:" and following spaces, to the end of the definition;
  * - inline: between "^[<marker>" and the closing "]".
  */
-export function noteContentRange(note: ParsedSidenote, src: string, marker: string): SourceRange {
+export function noteContentRange(note: ParsedSidenote, src: string): SourceRange {
   if (note.kind === "inline") {
     const ref = note.refs[0];
-    return { from: ref.from + 2 + marker.length, to: ref.to - 1 };
+    return { from: ref.from + 2 + note.marker.length, to: ref.to - 1 };
   }
   const def = note.def!;
   const nl = src.indexOf("\n", def.from);
@@ -21,9 +22,13 @@ export function noteContentRange(note: ParsedSidenote, src: string, marker: stri
 }
 
 /** Editor text → source text: ref notes indent continuation lines; inline notes stay on one line. */
-export function contentToSource(note: ParsedSidenote, text: string): string {
+export function contentToSource(note: ParsedSidenote, text: string, markers: Markers): string {
   const trimmed = text.replace(/\s+$/, "");
-  if (note.kind === "inline") return escapeUnbalanced(trimmed.replace(/\s*\n\s*/g, " "));
+  if (note.kind === "inline") {
+    const line = escapeUnbalanced(trimmed.replace(/\s*\n\s*/g, " "));
+    // Text that would extend the marker into another one must not move the note.
+    return needsEscape(note.marker, line, markers) ? "\\" + line : line;
+  }
   return trimmed
     .split("\n")
     .map((line, i) => (i > 0 && line !== "" ? "    " + line : line))
@@ -49,9 +54,12 @@ function escapeUnbalanced(text: string): string {
   return out;
 }
 
-/** The text shown in the edit box: inline notes show escaped brackets plainly. */
-export function noteText(note: ParsedSidenote): string {
-  return note.kind === "inline" ? note.content.replace(/\\([[\]])/g, "$1") : note.content;
+/** The text shown in the edit box: inline notes show escaped brackets and marker characters plainly. */
+export function noteText(note: ParsedSidenote, markers: Markers): string {
+  if (note.kind !== "inline") return note.content;
+  const c = note.content;
+  const text = c.startsWith("\\") && needsEscape(note.marker, c.slice(1), markers) ? c.slice(1) : c;
+  return text.replace(/\\([[\]])/g, "$1");
 }
 
 export interface TextChange { from: number; to: number; insert: string }
@@ -68,9 +76,9 @@ export function minimalChange(a: string, b: string): TextChange | null {
 }
 
 /** The document change that sets a note's text, kept minimal so undo groups like typing. */
-export function noteEdit(note: ParsedSidenote, src: string, marker: string, text: string): TextChange | null {
-  const range = noteContentRange(note, src, marker);
-  let insert = contentToSource(note, text);
+export function noteEdit(note: ParsedSidenote, src: string, markers: Markers, text: string): TextChange | null {
+  const range = noteContentRange(note, src);
+  let insert = contentToSource(note, text, markers);
   // "[^~x]:" with nothing after it: keep a space after the colon.
   if (note.kind === "ref" && range.from === range.to && insert !== "" && src[range.from - 1] === ":") insert = " " + insert;
   const change = minimalChange(src.slice(range.from, range.to), insert);

@@ -1,16 +1,62 @@
+import type { Side } from "./layout";
+
 export interface SourceRange { from: number; to: number }
 export interface ParsedSidenote {
   id: string;
   number: number;
   kind: "ref" | "inline";
+  /** As written in the source, marker included (`~x`), so labels are unique across markers. */
   label: string | null;
+  marker: string;
+  /** The margin its marker asks for; null follows the "Margin side" setting. */
+  side: Side | null;
   refs: SourceRange[];
   content: string;
   def: SourceRange | null;
 }
 export interface FootnoteRefToken { from: number; to: number; isSidenote: boolean; label: string | null }
 
+/** `main` marks a note for the "Margin side" setting; `left`/`right` pick a margin (empty: off). */
+export interface Markers { main: string; left: string; right: string }
+
 export const DEFAULT_MARKER = "~";
+export const DEFAULT_LEFT_MARKER = "{";
+export const DEFAULT_RIGHT_MARKER = "}";
+
+/** Side markers are opt-in: text in existing footnotes may already start with them. */
+export function markersOf(s: { marker: string; sideMarkers: boolean; leftMarker: string; rightMarker: string }): Markers {
+  return { main: s.marker, left: s.sideMarkers ? s.leftMarker : "", right: s.sideMarkers ? s.rightMarker : "" };
+}
+
+export const sameMarkers = (a: Markers, b: Markers) => a.main === b.main && a.left === b.left && a.right === b.right;
+
+/** The markers in use; on a clash the earlier one wins (main first). */
+export function activeMarkers(m: Markers): { marker: string; side: Side | null }[] {
+  const all: { marker: string; side: Side | null }[] = [
+    { marker: m.main, side: null },
+    { marker: m.left, side: "left" },
+    { marker: m.right, side: "right" },
+  ];
+  return all.filter((x) => x.marker !== "");
+}
+
+/** The longest marker `text` starts with, so `~<` can extend `~`. A label needs text after its marker. */
+export function matchMarker(text: string, markers: Markers, isLabel = false): { marker: string; side: Side | null } | null {
+  let best: { marker: string; side: Side | null } | null = null;
+  for (const m of activeMarkers(markers)) {
+    if (!text.startsWith(m.marker) || (isLabel && text.length === m.marker.length)) continue;
+    if (!best || m.marker.length > best.marker.length) best = m;
+  }
+  return best;
+}
+
+/**
+ * Whether inline text after `marker` would be read as a longer marker (`~` + `<…` as `~<`).
+ * A backslash in between keeps them apart.
+ */
+export function needsEscape(marker: string, text: string, markers: Markers): boolean {
+  return (matchMarker(marker + text, markers)?.marker ?? marker) !== marker;
+}
 
 export function isValidMarker(marker: string): boolean {
   return marker.length >= 1 && marker.length <= 8 && !/[\s\]]/.test(marker) && !/^[\d>\-+*#[^!|=`$\\:]/.test(marker);
@@ -104,14 +150,14 @@ function excludedMask(src: string, lines: Line[]): Uint8Array {
   return mask;
 }
 
-function collectDefs(lines: Line[], mask: Uint8Array, marker: string): Map<string, Def> {
+function collectDefs(lines: Line[], mask: Uint8Array, markers: Markers): Map<string, Def> {
   const defs = new Map<string, Def>();
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (mask[l.start]) continue;
     const m = DEF_START.exec(l.text);
-    if (!m || !m[1].startsWith(marker) || m[1].length === marker.length) continue;
-    const label = m[1].slice(marker.length);
+    if (!m || !matchMarker(m[1], markers, true)) continue;
+    const label = m[1];
     const body = [m[2]];
     let last = i;
     let k = i + 1;
@@ -145,9 +191,9 @@ function matchBracket(src: string, open: number, mask: Uint8Array): number {
   return -1;
 }
 
-interface RawRef extends FootnoteRefToken { inline: string | null }
+interface RawRef extends FootnoteRefToken { inline: string | null; marker: string; side: Side | null }
 
-function scanRaw(src: string, mask: Uint8Array, marker: string): RawRef[] {
+function scanRaw(src: string, mask: Uint8Array, markers: Markers): RawRef[] {
   const out: RawRef[] = [];
   const lineStartOk = (pos: number) => {
     let s = pos;
@@ -168,29 +214,33 @@ function scanRaw(src: string, mask: Uint8Array, marker: string): RawRef[] {
       if (!m || src[LABEL.lastIndex] !== "]") continue;
       const to = LABEL.lastIndex + 1;
       if (src[to] === ":" && lineStartOk(i)) { i = to - 1; continue; } // definition
-      const sidenote = m[0].startsWith(marker) && m[0].length > marker.length;
-      out.push({ from: i, to, isSidenote: sidenote, label: sidenote ? m[0].slice(marker.length) : m[0], inline: null });
+      const hit = matchMarker(m[0], markers, true);
+      out.push({ from: i, to, isSidenote: !!hit, label: m[0], inline: null, marker: hit?.marker ?? "", side: hit?.side ?? null });
       i = to - 1;
     } else if (src[i] === "^" && src[i + 1] === "[") {
       const to = matchBracket(src, i + 1, mask);
       if (to === -1) continue;
       const inner = src.slice(i + 2, to - 1).replace(/\r\n/g, "\n");
-      const sidenote = inner.startsWith(marker);
-      out.push({ from: i, to, isSidenote: sidenote, label: null, inline: sidenote ? inner.slice(marker.length) : inner });
+      const hit = matchMarker(inner, markers);
+      const marker = hit?.marker ?? "";
+      let inline = inner.slice(marker.length);
+      // Markdown only reads a backslash before punctuation as an escape; drop ours before a letter.
+      if (hit && /^\\[\p{L}\p{N}]/u.test(inline) && needsEscape(marker, inline.slice(1), markers)) inline = inline.slice(1);
+      out.push({ from: i, to, isSidenote: !!hit, label: null, inline, marker, side: hit?.side ?? null });
       i = to - 1;
     }
   }
   return out;
 }
 
-export function scanFootnoteRefs(src: string, marker: string = DEFAULT_MARKER): FootnoteRefToken[] {
-  return scanRaw(src, excludedMask(src, splitLines(src)), marker).map(({ from, to, isSidenote, label }) => ({ from, to, isSidenote, label }));
+export function scanFootnoteRefs(src: string, markers: Markers): FootnoteRefToken[] {
+  return scanRaw(src, excludedMask(src, splitLines(src)), markers).map(({ from, to, isSidenote, label }) => ({ from, to, isSidenote, label }));
 }
 
-export function parseSidenotes(src: string, marker: string = DEFAULT_MARKER): ParsedSidenote[] {
+export function parseSidenotes(src: string, markers: Markers): ParsedSidenote[] {
   const lines = splitLines(src);
   const mask = excludedMask(src, lines);
-  const defs = collectDefs(lines, mask, marker);
+  const defs = collectDefs(lines, mask, markers);
   const byLabel = new Map<string, ParsedSidenote>();
   const notes: ParsedSidenote[] = [];
   const add = (n: Omit<ParsedSidenote, "id" | "number">) => {
@@ -198,18 +248,19 @@ export function parseSidenotes(src: string, marker: string = DEFAULT_MARKER): Pa
     notes.push(note);
     return note;
   };
-  for (const r of scanRaw(src, mask, marker)) {
+  for (const r of scanRaw(src, mask, markers)) {
     if (!r.isSidenote) continue;
     const range = { from: r.from, to: r.to };
+    const { marker, side } = r;
     if (r.inline !== null) {
-      add({ kind: "inline", label: null, refs: [range], content: r.inline, def: null });
+      add({ kind: "inline", label: null, marker, side, refs: [range], content: r.inline, def: null });
       continue;
     }
     const existing = byLabel.get(r.label!);
     if (existing) { existing.refs.push(range); continue; }
     const d = defs.get(r.label!);
     if (!d) continue;
-    byLabel.set(r.label!, add({ kind: "ref", label: r.label, refs: [range], content: d.content, def: d.def }));
+    byLabel.set(r.label!, add({ kind: "ref", label: r.label, marker, side, refs: [range], content: d.content, def: d.def }));
   }
   return notes;
 }

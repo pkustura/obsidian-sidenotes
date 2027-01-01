@@ -2,14 +2,14 @@ import type { Component } from "obsidian";
 import type SidenotesPlugin from "./main";
 import { MarginColumn } from "./column";
 import type { ColumnNote, EditCallbacks } from "./column";
-import { allowedSides } from "./geometry";
+import { allowedSides, fixedSides } from "./geometry";
 import type { ColumnsResult, Side } from "./layout";
 import { resultForSide } from "./layout";
 import type { Mode } from "./mode";
 
 /**
- * One MarginColumn per margin the "Margin side" setting allows. Columns are
- * created and destroyed as the setting changes; both get every note.
+ * One MarginColumn per margin the "Margin side" setting allows or a note
+ * asks for. Columns are created and destroyed as those change; both get every note.
  */
 export class MarginColumns {
   onNoteHover: ((id: string | null) => void) | null = null;
@@ -30,7 +30,7 @@ export class MarginColumns {
 
   /** Match the columns to the setting. New columns get the current notes. */
   private sync(): void {
-    const allowed = allowedSides(this.plugin.settings.side, this.plugin.settings.overflow);
+    const allowed = allowedSides(this.plugin.settings.side, this.plugin.settings.overflow, fixedSides(this.notes));
     for (const [side, col] of this.cols) {
       if (allowed.includes(side)) continue;
       col.destroy();

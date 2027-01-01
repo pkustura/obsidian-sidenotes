@@ -1,12 +1,15 @@
 import { PluginSettingTab } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import type { App } from "obsidian";
-import { DEFAULT_MARKER, isValidMarker } from "./parse";
+import { DEFAULT_LEFT_MARKER, DEFAULT_MARKER, DEFAULT_RIGHT_MARKER, isValidMarker } from "./parse";
 import type SidenotesPlugin from "./main";
 import type { SideSetting } from "./geometry";
 
 export interface SidenotesSettings {
   marker: string;
+  sideMarkers: boolean;
+  leftMarker: string;
+  rightMarker: string;
   autoDefinitions: boolean;
   side: SideSetting;
   overflow: boolean;
@@ -20,6 +23,9 @@ export interface SidenotesSettings {
 
 export const DEFAULT_SETTINGS: SidenotesSettings = {
   marker: DEFAULT_MARKER,
+  sideMarkers: false,
+  leftMarker: DEFAULT_LEFT_MARKER,
+  rightMarker: DEFAULT_RIGHT_MARKER,
   autoDefinitions: true,
   side: "right",
   overflow: false,
@@ -55,6 +61,15 @@ export class SidenotesSettingTab extends PluginSettingTab {
     super(app, plugin);
   }
 
+  /** Markers must be valid and differ from each other; only side markers may be empty (off). */
+  private markerError(key: "marker" | "leftMarker" | "rightMarker", v: string): string | undefined {
+    if (v === "" && key !== "marker") return undefined;
+    if (!isValidMarker(v)) return MARKER_ERROR;
+    if (!this.plugin.settings.sideMarkers) return undefined;
+    const others = (["marker", "leftMarker", "rightMarker"] as const).filter((k) => k !== key);
+    return others.some((k) => this.plugin.settings[k] === v) ? "Already used by another marker." : undefined;
+  }
+
   /** Declarative settings (Obsidian 1.13+): rendered by Obsidian and included in settings search. */
   getSettingDefinitions(): SettingDefinitionItem<Key>[] {
     const d = DEFAULT_SETTINGS;
@@ -62,7 +77,24 @@ export class SidenotesSettingTab extends PluginSettingTab {
       {
         name: "Sidenote marker",
         desc: "Characters after [^ or ^[ that mark a footnote as a sidenote. Changing this makes existing sidenotes render as plain footnotes until edited.",
-        control: { type: "text", key: "marker", defaultValue: d.marker, validate: (v) => (isValidMarker(v) ? undefined : MARKER_ERROR) },
+        control: { type: "text", key: "marker", defaultValue: d.marker, validate: (v) => this.markerError("marker", v) },
+      },
+      {
+        name: "Left and right markers",
+        desc: "Choose the margin note by note with two more markers. Footnotes that already start with one of them become sidenotes; a backslash, as in ^[\\{text], keeps an inline footnote plain.",
+        control: { type: "toggle", key: "sideMarkers", defaultValue: d.sideMarkers },
+      },
+      {
+        name: "Left margin marker",
+        visible: () => this.plugin.settings.sideMarkers,
+        desc: "Use this marker instead to put a note in the left margin, whatever the margin side below. Leave empty to turn off.",
+        control: { type: "text", key: "leftMarker", defaultValue: d.leftMarker, validate: (v) => this.markerError("leftMarker", v) },
+      },
+      {
+        name: "Right margin marker",
+        visible: () => this.plugin.settings.sideMarkers,
+        desc: "Use this marker instead to put a note in the right margin, whatever the margin side below. Leave empty to turn off.",
+        control: { type: "text", key: "rightMarker", defaultValue: d.rightMarker, validate: (v) => this.markerError("rightMarker", v) },
       },
       {
         name: "Create definitions automatically",
@@ -71,7 +103,7 @@ export class SidenotesSettingTab extends PluginSettingTab {
       },
       {
         name: "Margin side",
-        desc: "Which margin holds the notes. Alternate uses both, switching sides in order.",
+        desc: "Which margin holds notes that don't use a left or right marker. Alternate uses both, switching sides in order.",
         control: { type: "dropdown", key: "side", defaultValue: d.side, options: { right: "Right", left: "Left", alternate: "Alternate (both sides)" } },
       },
       {
@@ -123,6 +155,6 @@ export class SidenotesSettingTab extends PluginSettingTab {
     const v = range && typeof value === "number" ? Math.min(range[1], Math.max(range[0], value)) : value;
     (this.plugin.settings as unknown as Record<string, unknown>)[k] = v;
     await this.plugin.saveSettings();
-    if (k === "side") this.refreshDomState(); // show or hide the overflow toggle
+    if (k === "side" || k === "sideMarkers") this.refreshDomState(); // show or hide dependent settings
   }
 }

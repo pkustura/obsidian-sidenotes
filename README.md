@@ -21,6 +21,8 @@ Desktop only for now; mobile support will follow after testing.
 | Inline | `text^[~note text] more text` | Normal inline footnote (Obsidian, Pandoc) whose text starts with `~` |
 
 - The marker (default `~`) is configurable. Changing it makes existing sidenotes render as plain footnotes until you edit them.
+- **Choosing the margin per note (optional):** turn on "Left and right markers" in the settings, then use `{` for the left margin and `}` for the right: `^[{note text]`, `[^}label]`. Both characters are configurable. These notes always stay on their side; if they don't fit there, they collapse. Notes marked `~` still follow the Margin side setting.
+- With those markers on, any footnote that starts with one becomes a sidenote. To keep an inline footnote plain, put a backslash first: `^[\{a, b} is a set]`. To start a sidenote's text with a marker character, just type it after the marker: `^[{{a, b} is a set]`. If one marker extends another (such as `~` and `~<`), separate them with a backslash: `^[~\<text]`. Editing in the margin adds it for you.
 - Definitions may span several lines using standard footnote continuation (indent the following lines). Note content is rendered as markdown.
 - Sidenotes are numbered 1, 2, 3… in order of first reference, independently of regular footnotes.
 - An undefined `[^~label]` renders as plain text.
@@ -38,8 +40,11 @@ Desktop only for now; mobile support will follow after testing.
 | Setting | Default | |
 |---|---|---|
 | Sidenote marker | `~` | Characters after `[^` / `^[` that mark a sidenote |
+| Left and right markers | Off | Choose the margin note by note with two more markers |
+| Left margin marker | `{` | Marks a sidenote for the left margin |
+| Right margin marker | `}` | Marks a sidenote for the right margin |
 | Create definitions automatically | On | After typing a new `[^~label]` and moving on, add an empty definition in order among the others |
-| Margin side | Right | Right, Left, or Alternate (both margins, alternating in order) |
+| Margin side | Right | For notes without a left or right marker: Right, Left, or Alternate (both margins, alternating in order) |
 | Overflow to the other side | Off | Right/Left: notes that don't fit try the opposite margin before collapsing |
 | Note width | 240 px | Width of the sidenote column |
 | Make room for sidenotes | Off | Narrow the text column so the margin always fits, only in notes that have sidenotes |

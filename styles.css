@@ -58,8 +58,8 @@
   box-sizing: border-box;
   padding-right: var(--sidenotes-reserve);
 }
-.sidenotes-make-room.sidenotes-left .cm-editor.has-sidenotes .cm-sizer,
-.sidenotes-make-room.sidenotes-left .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+.sidenotes-make-room .cm-editor.has-sidenotes.sidenotes-left .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.has-sidenotes.sidenotes-left .markdown-preview-sizer {
   padding-right: 0;
   padding-left: var(--sidenotes-reserve);
 }
@@ -77,21 +77,21 @@
   padding-left: var(--sidenotes-far);
   padding-right: var(--sidenotes-reserve);
 }
-.sidenotes-make-room.sidenotes-left .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
-.sidenotes-make-room.sidenotes-left .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+.sidenotes-make-room .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes.sidenotes-left .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.is-readable-line-width.has-sidenotes.sidenotes-left .markdown-preview-sizer {
   padding-left: var(--sidenotes-reserve);
   padding-right: var(--sidenotes-far);
 }
 
-/* "Alternate" reserves both margins and keeps the text centred: it narrows
+/* "Alternate", or notes that pick different margins, reserves both margins and keeps the text centred: it narrows
    symmetrically once both no longer fit. (Right/Left with overflow use the one-side rules.) */
-.sidenotes-make-room.sidenotes-both .cm-editor.has-sidenotes .cm-sizer,
-.sidenotes-make-room.sidenotes-both .markdown-preview-view.has-sidenotes .markdown-preview-sizer {
+.sidenotes-make-room .cm-editor.has-sidenotes.sidenotes-both .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.has-sidenotes.sidenotes-both .markdown-preview-sizer {
   padding-left: var(--sidenotes-reserve);
   padding-right: var(--sidenotes-reserve);
 }
-.sidenotes-make-room.sidenotes-both .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes .cm-sizer,
-.sidenotes-make-room.sidenotes-both .markdown-preview-view.is-readable-line-width.has-sidenotes .markdown-preview-sizer {
+.sidenotes-make-room .markdown-source-view.mod-cm6.is-readable-line-width .cm-editor.has-sidenotes.sidenotes-both .cm-sizer,
+.sidenotes-make-room .markdown-preview-view.is-readable-line-width.has-sidenotes.sidenotes-both .markdown-preview-sizer {
   max-width: calc(var(--file-line-width) + 2 * var(--sidenotes-reserve));
   padding-left: var(--sidenotes-reserve);
   padding-right: var(--sidenotes-reserve);

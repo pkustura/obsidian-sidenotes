@@ -2,14 +2,14 @@ import { Component, MarkdownView, Platform, TFile } from "obsidian";
 import { renderNote } from "./render";
 import type { MarkdownPostProcessorContext, WorkspaceLeaf } from "obsidian";
 import type SidenotesPlugin from "./main";
-import { parseSidenotes } from "./parse";
-import type { ParsedSidenote } from "./parse";
+import { markersOf, parseSidenotes, sameMarkers } from "./parse";
+import type { Markers, ParsedSidenote } from "./parse";
 import { layoutColumns } from "./layout";
 import type { Band, ColumnsResult, Side } from "./layout";
 import { buildPriority } from "./priority";
 import type { Mode } from "./mode";
 import { MarginColumns } from "./columns";
-import { planSides } from "./geometry";
+import { applyHostClasses, fixedSides, planSides } from "./geometry";
 import { keyOfNote, sidenoteKeysForSection } from "./reading-keys";
 
 const OBSTACLE_SELECTOR = "table, img, pre, iframe, video, .internal-embed";
@@ -24,7 +24,7 @@ function postProcess(plugin: SidenotesPlugin, el: HTMLElement, ctx: MarkdownPost
   const info = ctx.getSectionInfo(el);
   if (!info) return; // embeds, popovers: leave as ordinary footnotes
   const sectionSrc = info.text.split("\n").slice(info.lineStart, info.lineEnd + 1).join("\n");
-  const keys = sidenoteKeysForSection(sectionSrc, plugin.settings.marker, links.map((a) => a.dataset.footref ?? ""));
+  const keys = sidenoteKeysForSection(sectionSrc, markersOf(plugin.settings), links.map((a) => a.dataset.footref ?? ""));
   links.forEach((a, i) => {
     const key = keys[i];
     if (key === null) return;
@@ -48,7 +48,7 @@ class ReadingController {
   private frame = 0;
   private observers: { disconnect(): void }[] = [];
   private unsubscribe: () => void;
-  private lastMarker: string;
+  private lastMarkers: Markers;
   private reloadSeq = 0;
   private destroyed = false;
 
@@ -59,7 +59,7 @@ class ReadingController {
     this.column.onNoteHover = (id) => this.highlight(id);
     // Re-measure when a note's size changes (async render, shown after hidden).
     this.column.onResize = () => this.schedule();
-    this.lastMarker = plugin.settings.marker;
+    this.lastMarkers = markersOf(plugin.settings);
 
     const mo = new MutationObserver(() => this.schedule());
     const sizer = this.sizer();
@@ -85,21 +85,22 @@ class ReadingController {
     const seq = ++this.reloadSeq;
     const text = await this.plugin.app.vault.cachedRead(this.file);
     if (seq !== this.reloadSeq || this.destroyed) return;
-    this.notes = parseSidenotes(text, this.plugin.settings.marker);
+    this.notes = parseSidenotes(text, markersOf(this.plugin.settings));
     // Footnote li ids are ordinal: after an edit or a marker change a remembered id may now
     // belong to a regular footnote. Forget them; layout re-collects ids for rendered refs.
     this.hiddenDefIds.clear();
     this.byKey = new Map();
     for (const n of this.notes) if (!this.byKey.has(keyOfNote(n))) this.byKey.set(keyOfNote(n), n);
     if (this.clicked && !this.notes.some((n) => n.id === this.clicked)) this.clicked = null;
-    this.host.toggleClass("has-sidenotes", this.notes.length > 0);
-    this.column.setNotes(this.notes.map((n) => ({ id: n.id, number: n.number, content: n.content })));
+    applyHostClasses(this.host, this.notes, this.plugin.settings.side);
+    this.column.setNotes(this.notes.map((n) => ({ id: n.id, number: n.number, content: n.content, side: n.side })));
     this.schedule();
   }
 
   private onSettings(): void {
-    if (this.plugin.settings.marker !== this.lastMarker) {
-      this.lastMarker = this.plugin.settings.marker;
+    const markers = markersOf(this.plugin.settings);
+    if (!sameMarkers(markers, this.lastMarkers)) {
+      this.lastMarkers = markers;
       this.view.previewMode.rerender(true);
       void this.reload();
       return;
@@ -130,7 +131,7 @@ class ReadingController {
     const contentRight = toHostX(sizerRect.right - parseFloat(cs.paddingRight || "0"));
     const plan = planSides({
       contentLeft, contentRight, hostRight: this.host.clientWidth,
-      noteWidth: s.noteWidth, gap: s.gap, isMobile: Platform.isMobile, setting: s.side, overflow: s.overflow,
+      noteWidth: s.noteWidth, gap: s.gap, isMobile: Platform.isMobile, setting: s.side, overflow: s.overflow, fixed: fixedSides(this.notes),
     });
     const mode = plan.mode;
 
@@ -164,7 +165,7 @@ class ReadingController {
     if (mode === "wide") {
       const layoutNotes = this.notes
         .filter((n) => firstRefTop.has(n.id))
-        .map((n) => ({ id: n.id, refTop: firstRefTop.get(n.id)!, height: heights.get(n.id) ?? 0 }));
+        .map((n) => ({ id: n.id, refTop: firstRefTop.get(n.id)!, height: heights.get(n.id) ?? 0, side: n.side }));
       result = layoutColumns({
         columnHeight,
         notes: layoutNotes,
@@ -173,6 +174,7 @@ class ReadingController {
         maxDrift: s.maxDriftLines * lineHeight,
         priority: buildPriority(layoutNotes.map((n) => n.id), this.clicked, null),
         sides: plan.sides,
+        flow: plan.flow,
         alternate: s.side === "alternate",
       });
     }
@@ -181,7 +183,7 @@ class ReadingController {
     // ---- write ----
     if (this.mode === "narrow" && mode === "wide") this.expanded.clear();
     this.mode = mode;
-    this.host.toggleClass("has-sidenotes", this.notes.length > 0);
+    applyHostClasses(this.host, this.notes, this.plugin.settings.side);
     this.column.apply(mode, plan.geos, result);
     refs.forEach((sup, i) => {
       const id = refIds[i];
@@ -297,7 +299,7 @@ class ReadingController {
     this.inlineEls.clear();
     this.column.destroy();
     this.component.unload();
-    this.host.removeClasses(["sidenotes-host", "has-sidenotes"]);
+    this.host.removeClasses(["sidenotes-host", "has-sidenotes", "sidenotes-left", "sidenotes-both"]);
     this.host.querySelectorAll(".sidenote-hidden-def").forEach((el) => el.removeClass("sidenote-hidden-def"));
   }
 }

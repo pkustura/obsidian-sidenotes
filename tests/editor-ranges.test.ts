@@ -4,7 +4,7 @@ import { definitionLabelRanges, definitionLineRanges, hiddenRefRanges } from "..
 
 const src = "Alpha[^~x] beta^[~inline] gamma[^~x].\n\n[^~x]: The note.\n";
 //           0    5    10        20   25    31   36
-const notes = parseSidenotes(src);
+const notes = parseSidenotes(src, { main: "~", left: "", right: "" });
 const refX1 = { from: 5, to: 10 };
 const inline = { from: 15, to: 25 };
 const refX2 = { from: 31, to: 36 };
@@ -50,7 +50,7 @@ describe("definitionLineRanges", () => {
 
 describe("definitionLabelRanges", () => {
   const s2 = "A[^~x] b.\n\n  [^~x]: The note.\n";
-  const n2 = parseSidenotes(s2);
+  const n2 = parseSidenotes(s2, { main: "~", left: "", right: "" });
   const label = { from: s2.indexOf("[^~x]:"), to: s2.indexOf("[^~x]:") + "[^~x]:".length };
 
   it("covers the [^~label]: prefix, not the indent or the text", () => {
@@ -64,6 +64,6 @@ describe("definitionLabelRanges", () => {
   });
 
   it("skips inline notes", () => {
-    expect(definitionLabelRanges(parseSidenotes("a^[~x]\n"), (f, t) => "a^[~x]\n".slice(f, t), caret(0))).toEqual([]);
+    expect(definitionLabelRanges(parseSidenotes("a^[~x]\n", { main: "~", left: "", right: "" }), (f, t) => "a^[~x]\n".slice(f, t), caret(0))).toEqual([]);
   });
 });

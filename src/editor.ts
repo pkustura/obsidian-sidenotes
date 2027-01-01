@@ -9,7 +9,7 @@ import type { EditBox } from "./edit-box";
 import { editSessionTracker, startNoteEdit } from "./editor-edit";
 import { autoDefinitionPlugin } from "./auto-def";
 import type SidenotesPlugin from "./main";
-import { parseSidenotes } from "./parse";
+import { activeMarkers, markersOf, parseSidenotes } from "./parse";
 import type { ParsedSidenote } from "./parse";
 import type { Mode } from "./mode";
 import { definitionLabelRanges, definitionLineRanges, hiddenRefRanges } from "./editor-ranges";
@@ -166,11 +166,11 @@ export let sidenoteField: StateField<SidenoteEditorState>;
 function makeField(plugin: SidenotesPlugin): StateField<SidenoteEditorState> {
   const parse = (state: EditorState): ParsedSidenote[] => {
     const src = state.doc.toString();
-    const m = plugin.settings.marker;
+    const markers = markersOf(plugin.settings);
     // Most files have no sidenotes: skip the parse, and keep the same empty array so
     // nothing downstream sees a change.
-    if (!src.includes(`[^${m}`) && !src.includes(`^[${m}`)) return NO_NOTES;
-    return parseSidenotes(src, m);
+    if (!activeMarkers(markers).some(({ marker: m }) => src.includes(`[^${m}`) || src.includes(`^[${m}`))) return NO_NOTES;
+    return parseSidenotes(src, markers);
   };
   return StateField.define<SidenoteEditorState>({
     create: (state) => ({ notes: parse(state), collapsed: new Set(), expanded: new Set(), mode: "wide", clicked: null }),

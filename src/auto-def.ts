@@ -1,13 +1,14 @@
 import { ViewPlugin } from "@codemirror/view";
 import type { EditorView, ViewUpdate } from "@codemirror/view";
 import type SidenotesPlugin from "./main";
-import { parseSidenotes, scanFootnoteRefs } from "./parse";
+import { activeMarkers, markersOf, parseSidenotes, scanFootnoteRefs } from "./parse";
+import type { Markers } from "./parse";
 
-/** Labels of sidenote refs without a definition that overlap [from, to], in document order, once each. */
-export function undefinedRefsIn(src: string, marker: string, from: number, to: number): string[] {
-  const defined = new Set(parseSidenotes(src, marker).filter((n) => n.kind === "ref").map((n) => n.label!));
+/** Labels (marker included) of sidenote refs without a definition that overlap [from, to], in document order, once each. */
+export function undefinedRefsIn(src: string, markers: Markers, from: number, to: number): string[] {
+  const defined = new Set(parseSidenotes(src, markers).filter((n) => n.kind === "ref").map((n) => n.label!));
   const out: string[] = [];
-  for (const t of scanFootnoteRefs(src, marker)) {
+  for (const t of scanFootnoteRefs(src, markers)) {
     if (!t.isSidenote || t.label === null || defined.has(t.label) || out.includes(t.label)) continue;
     if (t.from <= to && t.to >= from) out.push(t.label);
   }
@@ -19,15 +20,15 @@ export function undefinedRefsIn(src: string, marker: string, from: number, to: n
  * before the definition of the next referenced note that has one; else after the previous
  * one's; else at the end of the file after a blank line.
  */
-export function definitionInsertion(src: string, marker: string, label: string): { pos: number; insert: string } {
-  const stub = `[^${marker}${label}]: `;
+export function definitionInsertion(src: string, markers: Markers, label: string): { pos: number; insert: string } {
+  const stub = `[^${label}]: `;
   const defs = new Map(
-    parseSidenotes(src, marker)
+    parseSidenotes(src, markers)
       .filter((n) => n.kind === "ref" && n.def)
       .map((n) => [n.label!, n.def!]),
   );
   const order: string[] = [];
-  for (const t of scanFootnoteRefs(src, marker)) {
+  for (const t of scanFootnoteRefs(src, markers)) {
     if (t.isSidenote && t.label !== null && !order.includes(t.label)) order.push(t.label);
   }
   const i = order.indexOf(label);
@@ -59,21 +60,23 @@ export function autoDefinitionPlugin(plugin: SidenotesPlugin) {
           this.pending.clear();
           return;
         }
-        const opener = `[^${s.marker}`;
+        const markers = markersOf(s);
+        const openers = activeMarkers(markers).map((m) => `[^${m.marker}`);
         if (u.docChanged && u.transactions.some((tr) => tr.isUserEvent("input"))) {
           let src: string | null = null;
           u.changes.iterChangedRanges((_fa, _ta, fromB, toB) => {
             // Cheap check first: only lines with a sidenote opener can hold a new ref.
             const from = u.state.doc.lineAt(fromB).from, to = u.state.doc.lineAt(toB).to;
-            if (!u.state.doc.sliceString(from, to).includes(opener)) return;
+            const lines = u.state.doc.sliceString(from, to);
+            if (!openers.some((o) => lines.includes(o))) return;
             src ??= u.state.doc.toString();
-            for (const l of undefinedRefsIn(src, s.marker, fromB, toB)) this.pending.add(l);
+            for (const l of undefinedRefsIn(src, markers, fromB, toB)) this.pending.add(l);
           });
         }
         if (this.pending.size === 0 || !(u.docChanged || u.selectionSet)) return;
 
         const src = u.state.doc.toString();
-        const refs = scanFootnoteRefs(src, s.marker);
+        const refs = scanFootnoteRefs(src, markers);
         const ready: string[] = [];
         for (const label of this.pending) {
           const mine = refs.filter((t) => t.isSidenote && t.label === label);
@@ -90,8 +93,8 @@ export function autoDefinitionPlugin(plugin: SidenotesPlugin) {
         queueMicrotask(() => {
           for (const label of ready) {
             const doc = this.view.state.doc.toString();
-            if (!undefinedRefsIn(doc, s.marker, 0, doc.length).includes(label)) continue;
-            const ins = definitionInsertion(doc, s.marker, label);
+            if (!undefinedRefsIn(doc, markers, 0, doc.length).includes(label)) continue;
+            const ins = definitionInsertion(doc, markers, label);
             this.view.dispatch({ changes: { from: ins.pos, insert: ins.insert }, userEvent: "input.sidenote-definition" });
           }
         });
