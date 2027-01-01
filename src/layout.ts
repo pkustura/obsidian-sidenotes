@@ -5,7 +5,13 @@
  */
 
 export interface Band { top: number; bottom: number }
-export interface LayoutNote { id: string; refTop: number; height: number }
+export interface LayoutNote {
+  id: string;
+  refTop: number;
+  height: number;
+  /** The only margin this note may use (layoutColumns); unset follows the settings. */
+  side?: Side | null;
+}
 
 /**
  * Split a column into cells: the gaps between obstacles (each padded by
@@ -185,6 +191,8 @@ export interface ColumnsInput {
   priority: string[];
   /** Sides with room, main side first; length 1 or 2. */
   sides: Side[];
+  /** The `sides` open to notes without a side of their own (default: all). */
+  flow?: Side[];
   obstacles: Record<Side, Band[]>;
   /** Alternate sides in document order instead of overflowing from the main side. */
   alternate: boolean;
@@ -205,6 +213,7 @@ export interface ColumnsResult {
  * Lay notes out over one or two margins. Each column first places its own
  * notes; then each column retries the notes the other one collapsed, after
  * its own (which keep priority). The first side to place a note keeps it.
+ * A note with its own `side` goes there or collapses; it never changes margin.
  */
 export function layoutColumns(input: ColumnsInput): ColumnsResult {
   const pin = input.pinned;
@@ -215,7 +224,7 @@ export function layoutColumns(input: ColumnsInput): ColumnsResult {
     const rest = layoutColumns({
       ...input,
       pinned: null,
-      alternateOrder: input.notes.map((n) => n.id),
+      alternateOrder: input.notes.filter((n) => !n.side).map((n) => n.id),
       notes: input.notes.filter((n) => n !== pinnedNote),
       obstacles: { ...input.obstacles, [pin.side]: [...input.obstacles[pin.side], band] },
     });
@@ -224,6 +233,7 @@ export function layoutColumns(input: ColumnsInput): ColumnsResult {
     return { placed: rest.placed, collapsed: order.filter((id) => !rest.placed.has(id)), order };
   }
   const { notes, sides, priority, alternate } = input;
+  const flow = input.flow ?? sides;
   const order = notes.map((n) => n.id);
   const run = (side: Side, colNotes: LayoutNote[], extra: string[]) => {
     const ids = new Set(colNotes.map((n) => n.id));
@@ -238,15 +248,20 @@ export function layoutColumns(input: ColumnsInput): ColumnsResult {
   };
 
   const own = new Map<Side, LayoutNote[]>(sides.map((s) => [s, []]));
-  const altIndex = new Map((input.alternateOrder ?? order).map((id, i) => [id, i]));
-  for (const n of notes) own.get(alternate ? sides[altIndex.get(n.id)! % sides.length] : sides[0])!.push(n);
+  const altIndex = new Map((input.alternateOrder ?? notes.filter((n) => !n.side).map((n) => n.id)).map((id, i) => [id, i]));
+  for (const n of notes) {
+    const side = n.side ?? (alternate ? flow[altIndex.get(n.id)! % flow.length] : flow[0]);
+    own.get(side)?.push(n); // no column there: collapses
+  }
+  const fixed = new Set(notes.filter((n) => n.side).map((n) => n.id));
 
   const first = new Map(sides.map((s) => [s, run(s, own.get(s)!, [])]));
   const final = new Map(first);
   if (sides.length === 2) {
     for (const [i, side] of sides.entries()) {
       const other = sides[1 - i];
-      const extra = first.get(other)!.collapsed;
+      if (!flow.includes(side)) continue;
+      const extra = first.get(other)!.collapsed.filter((id) => !fixed.has(id));
       if (extra.length === 0) continue;
       const extraSet = new Set(extra);
       // Document order for packing; own notes still first in priority.

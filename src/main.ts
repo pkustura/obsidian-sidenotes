@@ -26,7 +26,7 @@ export default class SidenotesPlugin extends Plugin {
     this.onSettingsChange(() => this.applyBodyClasses());
     this.register(() => {
       for (const doc of this.docs) {
-        doc.body.removeClasses(["sidenotes-make-room", "sidenotes-left", "sidenotes-both"]);
+        doc.body.removeClasses(["sidenotes-make-room"]);
         doc.body.style.removeProperty("--sidenotes-reserve");
       }
       this.docs.clear();
@@ -35,15 +35,12 @@ export default class SidenotesPlugin extends Plugin {
 
   private docs = new Set<Document>();
 
-  /** "Make room" and margin side are applied by CSS from body classes (styles.css). */
+  /** "Make room" is applied by CSS from this body class and each view's host classes (applyHostClasses). */
   private applyBodyClasses(): void {
     const s = this.settings;
     for (const doc of this.docs) {
       doc.body.setCssProps({ "--sidenotes-reserve": `${s.noteWidth + s.gap * 2}px` });
       doc.body.toggleClass("sidenotes-make-room", s.makeRoom);
-      doc.body.toggleClass("sidenotes-left", s.side === "left");
-      // Overflow reserves the main side only; alternate reserves both.
-      doc.body.toggleClass("sidenotes-both", s.side === "alternate");
     }
   }
 

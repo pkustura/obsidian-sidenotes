@@ -4,7 +4,8 @@ import type { PluginValue, ViewUpdate } from "@codemirror/view";
 import { Component, Platform, editorInfoField, editorLivePreviewField } from "obsidian";
 import type SidenotesPlugin from "./main";
 import { MarginColumns } from "./columns";
-import { planSides } from "./geometry";
+import { applyHostClasses, fixedSides, planSides } from "./geometry";
+import { markersOf, sameMarkers } from "./parse";
 import { layoutColumns } from "./layout";
 import type { Band, ColumnsResult, Side } from "./layout";
 import type { Mode } from "./mode";
@@ -32,7 +33,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
       cursorNearest: string | null = null;
       cursorTimer = 0;
       unsubscribe: () => void;
-      marker = plugin.settings.marker;
+      markers = markersOf(plugin.settings);
       lastNotes: unknown = null;
       /** Last layout written, to pin a note where it is when editing starts. */
       lastResult: ColumnsResult | null = null;
@@ -62,10 +63,12 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
       }
 
       onSettings(): void {
-        if (plugin.settings.marker !== this.marker) {
-          this.marker = plugin.settings.marker;
+        const markers = markersOf(plugin.settings);
+        if (!sameMarkers(markers, this.markers)) {
+          this.markers = markers;
           this.view.dispatch({ effects: refreshNotes.of(null) });
         }
+        this.syncNotes();
         this.schedule();
       }
 
@@ -74,10 +77,10 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
         // "Make room" (styles.css) only reserves space where sidenotes render. Set before
         // paint so the text doesn't flash at full width when switching notes.
         const lp = !!this.view.state.field(editorLivePreviewField, false);
-        this.view.dom.toggleClass("has-sidenotes", !!this.column && lp && notes.length > 0);
+        applyHostClasses(this.view.dom, this.column && lp ? notes : [], plugin.settings.side);
         if (notes === this.lastNotes || !this.column) return;
         this.lastNotes = notes;
-        this.column.setNotes(notes.map((n) => ({ id: n.id, number: n.number, content: n.content })));
+        this.column.setNotes(notes.map((n) => ({ id: n.id, number: n.number, content: n.content, side: n.side })));
       }
 
       update(u: ViewUpdate): void {
@@ -169,7 +172,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           noteWidth: s.noteWidth,
           gap: s.gap,
           isMobile: Platform.isMobile,
-          setting: s.side, overflow: s.overflow,
+          setting: s.side, overflow: s.overflow, fixed: fixedSides(notes),
         });
         const heights = column.measureHeights();
         const order = notes.map((n) => n.id);
@@ -182,7 +185,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           const coords = pos >= vFrom && pos <= vTo ? view.coordsAtPos(pos) : null;
           if (coords) top = toHostY(coords.top);
           else top = toHostY(view.documentTop + view.lineBlockAt(pos).top);
-          return { id: n.id, refTop: top, height: heights.get(n.id) ?? 0 };
+          return { id: n.id, refTop: top, height: heights.get(n.id) ?? 0, side: n.side };
         });
 
         const obstacles: Record<Side, Band[]> = { left: [], right: [] };
@@ -205,6 +208,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
           // The note being edited stays where it was (side and top).
           pinned: this.pin && column.editingId === this.pin.id ? this.pin : null,
           sides: plan.sides,
+          flow: plan.flow,
           alternate: s.side === "alternate",
         });
         return { geos: plan.geos, mode: plan.mode, result };
@@ -242,7 +246,7 @@ export function sidenoteLayoutPlugin(plugin: SidenotesPlugin, field: StateField<
         this.column?.destroy();
         this.component.unload();
         this.view.scrollDOM.removeClass("sidenotes-host");
-        this.view.dom.removeClass("has-sidenotes");
+        applyHostClasses(this.view.dom, [], plugin.settings.side);
       }
     },
     {

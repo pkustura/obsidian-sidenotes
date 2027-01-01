@@ -3,7 +3,7 @@ import { buildPriority, nearestNoteId } from "../src/priority";
 import type { ParsedSidenote } from "../src/parse";
 
 const note = (id: string, number: number, from: number, to: number): ParsedSidenote => ({
-  id, number, kind: "ref", label: id, refs: [{ from, to }], content: "", def: null,
+  id, number, kind: "ref", label: id, marker: "~", side: null, refs: [{ from, to }], content: "", def: null,
 });
 
 describe("buildPriority", () => {

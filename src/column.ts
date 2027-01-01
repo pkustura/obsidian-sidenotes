@@ -1,12 +1,12 @@
 import { Component } from "obsidian";
 import { renderNote } from "./render";
 import type SidenotesPlugin from "./main";
-import type { LayoutResult } from "./layout";
+import type { LayoutResult, Side } from "./layout";
 import type { Mode } from "./mode";
 import { openEditBox } from "./edit-box";
 import type { EditBox, EditCallbacks } from "./edit-box";
 
-export interface ColumnNote { id: string; number: number; content: string }
+export interface ColumnNote { id: string; number: number; content: string; side: Side | null }
 
 export type { EditCallbacks } from "./edit-box";
 

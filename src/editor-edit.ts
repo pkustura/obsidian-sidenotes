@@ -5,6 +5,7 @@ import { editorInfoField } from "obsidian";
 import type SidenotesPlugin from "./main";
 import type { EditCallbacks } from "./edit-box";
 import { findEditedNote, noteEdit, noteText } from "./edit-note";
+import { markersOf } from "./parse";
 import type { ParsedSidenote } from "./parse";
 import type { SidenoteEditorState } from "./editor";
 
@@ -54,7 +55,7 @@ export function startNoteEdit(
     onInput: (text) => {
       const current = resolve();
       if (!current) return requestEnd();
-      const change = noteEdit(current, view.state.doc.toString(), plugin.settings.marker, text);
+      const change = noteEdit(current, view.state.doc.toString(), markersOf(plugin.settings), text);
       if (change) view.dispatch({ changes: change, userEvent: "input.type" });
     },
     onKey: (e) => {
@@ -69,7 +70,7 @@ export function startNoteEdit(
       if (undo) editor?.undo();
       else editor?.redo();
       const current = resolve();
-      if (current) setText(noteText(current));
+      if (current) setText(noteText(current, markersOf(plugin.settings)));
       else requestEnd();
       return true;
     },
@@ -78,5 +79,5 @@ export function startNoteEdit(
       onEnd();
     },
   };
-  return { text: noteText(note), callbacks, resolve };
+  return { text: noteText(note, markersOf(plugin.settings)), callbacks, resolve };
 }
