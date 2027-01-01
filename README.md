@@ -1,6 +1,6 @@
 # Live Sidenotes
 
-Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** and **Reading view**. The syntax is ordinary footnote syntax with a marker, so files still read as normal footnotes anywhere else.
+Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** and **Reading view**. The syntax is ordinary footnote syntax with a marker, so files still read as normal footnotes anywhere else. Notes can go in the right margin, the left, or both, and you can optionally choose the margin note by note.
 
 ![Editing a sidenote in the margin and adding a new one, with notes alternating between both margins](https://raw.githubusercontent.com/pkustura/obsidian-sidenotes/main/docs/media/edit.gif)
 
@@ -8,7 +8,7 @@ Tufte-style sidenotes in the margin of Obsidian notes, in both **Live Preview** 
 
 ## Installation
 
-- **From Obsidian** (once listed): Settings → Community plugins → Browse → search for "Live Sidenotes" → Install → Enable.
+- **From Obsidian:** Settings → Community plugins → Browse → search for "Live Sidenotes" → Install → Enable.
 - **Manually:** download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/pkustura/obsidian-sidenotes/releases/latest) into `<your vault>/.obsidian/plugins/sidenotes/`, then reload Obsidian and enable "Live Sidenotes".
 
 Desktop only for now; mobile support will follow after testing.
